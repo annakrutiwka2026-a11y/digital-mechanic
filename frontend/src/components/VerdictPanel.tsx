@@ -16,8 +16,8 @@ export function VerdictPanel({ v, history, trend, tickets }: {
       {v.status !== "check_failed" && (
         <div className="v-metrics">
           <div className="v-bar" aria-hidden="true"><span style={{ width: `${Math.round(score * 100)}%` }} /><i /></div>
-          <span><b>{num(v.anomaly_score)}</b> score</span>
-          <span><b>{num(v.confidence)}</b> уверенность</span>
+          <span>оценка отклонения <b>{num(v.anomaly_score)}</b></span>
+          <span>уверенность модели <b>{num(v.confidence)}</b></span>
           <span>{QUALITY_LABEL[v.signal_quality] ?? v.signal_quality}</span>
           {v.status === "anomaly" && <span>приоритет <b>{URGENCY_LABEL[v.urgency ?? "medium"]}</b></span>}
         </div>
@@ -50,6 +50,7 @@ export function VerdictPanel({ v, history, trend, tickets }: {
         <dl>
           <dt>Признаки</dt><dd>{v.description || "—"}</dd>
           <dt>Тип</dt><dd>{v.anomaly_type ?? "—"}</dd>
+          <dt>anomaly_score</dt><dd>{num(v.anomaly_score)}</dd>
           <dt>Проверка</dt><dd>{v.session_id}</dd>
           <dt>Модель</dt><dd>{v.model_version}</dd>
           <dt>Надёжность</dt><dd>{v.reliability}</dd>

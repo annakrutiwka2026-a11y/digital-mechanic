@@ -1,13 +1,14 @@
 """Загрузка руководств заказчика с его Яндекс Диска в data/manuals.
 
-    python -m scripts.fetch_manuals
+    MATERIALS_URL=<ссылка на материалы заказчика> python -m scripts.fetch_manuals
 
-PDF в репозиторий не входят: индекс для поиска уже лежит в data/index, а сами страницы нужны
+Ссылку на Яндекс Диск с материалами заказчик выдаёт командам на брифинге. PDF в репозиторий не входят: индекс для поиска уже лежит в data/index, а сами страницы нужны
 только для показа страницы с подсветкой. Загрузка идёт частями в несколько потоков.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -19,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANUALS_DIR = ROOT / "data" / "manuals"
 
-PUBLIC_KEY = "https://disk.yandex.ru/d/QdAA8p4m0ySe8Q"
+PUBLIC_KEY = os.environ.get("MATERIALS_URL", "").strip()
 API = "https://cloud-api.yandex.net/v1/disk/public/resources"
 CHUNK = 1 << 19
 
@@ -71,6 +72,8 @@ def manual_files() -> list[str]:
 
 
 def main() -> None:
+    if not PUBLIC_KEY:
+        raise SystemExit("Задайте MATERIALS_URL — ссылку на Яндекс Диск с материалами заказчика")
     MANUALS_DIR.mkdir(parents=True, exist_ok=True)
     for name in manual_files():
         fetch(name, MANUALS_DIR / name)

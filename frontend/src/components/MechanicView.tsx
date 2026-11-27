@@ -186,7 +186,7 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
         </div>
         <button type="button" className="go" disabled={busy || !sessionId}
           onClick={() => void send(`Получить результат диагностики: проверка ${sessionId}`, `Результат проверки ${sessionId}`, "diagnose")}>
-          Получить результат
+          Получить результат диагностики
         </button>
       </section>
 

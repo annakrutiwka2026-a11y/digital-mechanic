@@ -25,8 +25,18 @@ def _post(base: str, path: str, payload: dict, service: str) -> tuple[int, Any]:
         body = {"detail": r.text[:300]}
     if r.status_code >= 400:
         detail = body.get("detail") if isinstance(body, dict) else str(body)
-        raise ServiceError(service, r.status_code, str(detail)[:500])
+        raise ServiceError(service, r.status_code, _human(str(detail)[:500]))
     return r.status_code, body
+
+
+_MESSAGES = {
+    "vehicle_id not found": "ТС нет в сервисе",
+    "session_id not found for this vehicle_id": "у этого ТС нет такой проверки",
+}
+
+
+def _human(detail: str) -> str:
+    return _MESSAGES.get(detail.strip(), detail)
 
 
 def diagnose(vehicle_id: str, session_id: str) -> dict:

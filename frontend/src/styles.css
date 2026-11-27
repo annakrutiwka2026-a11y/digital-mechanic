@@ -41,7 +41,7 @@ button:disabled { cursor: default; }
 .logo svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; }
 .logo .hub { fill: var(--focus); stroke: none; }
 .seg { display: inline-flex; background: #2a2e34; border-radius: 9px; padding: 3px; gap: 2px; }
-.seg button { border: 0; background: transparent; color: #c9ced4; padding: 6px 14px; border-radius: 7px; font-size: 15px; font-weight: 550; min-height: 34px; }
+.seg button { border: 0; background: transparent; color: #c9ced4; padding: 6px 14px; border-radius: 7px; font-size: 15px; font-weight: 550; min-height: 38px; }
 .seg button.on { background: #fff; color: var(--ink); }
 
 main { max-width: 640px; margin: 0 auto; padding: 14px 14px 0; }
@@ -154,7 +154,7 @@ main.wide { max-width: 1120px; }
 .answer ul { list-style: none; padding: 0; margin: 2px 0 6px; }
 .answer li { position: relative; padding-left: 16px; margin: 4px 0; }
 .answer li::before { content: ""; position: absolute; left: 2px; top: 0.72em; width: 7px; height: 1.5px; background: var(--muted); }
-.cite { display: inline-flex; align-items: center; gap: 3px; height: 21px; padding: 0 6px; margin: 0 2px; vertical-align: 1px; border: 1px solid var(--line-2); border-radius: 5px; background: #faf9f6; font-size: 12.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.cite { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 8px; margin: 1px 2px; vertical-align: 1px; border: 1px solid var(--line-2); border-radius: 6px; background: #faf9f6; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .cite:hover { border-color: var(--ink); color: var(--ink); }
 .cite-doc { color: var(--muted); font-weight: 600; margin-right: 2px; }
 .guard { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 12px; font-size: 13.5px; font-weight: 550; }
@@ -196,7 +196,7 @@ pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; backgrou
 .dock { position: sticky; bottom: 0; padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(241, 240, 236, 0), var(--bg) 14px); }
 .dock-quick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
 .dock-quick::-webkit-scrollbar { display: none; }
-.dock-quick button { flex: none; height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); font-size: 14.5px; font-weight: 550; color: var(--ink-2); }
+.dock-quick button { flex: none; height: 42px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); font-size: 14.5px; font-weight: 550; color: var(--ink-2); }
 .dock form { display: flex; gap: 8px; }
 .dock input { flex: 1; min-width: 0; height: 48px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 14px; background: var(--surface); font-size: 16px; }
 .dock input:focus { border-color: var(--ink); outline: none; }
@@ -214,7 +214,7 @@ pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; backgrou
 .x::before, .x::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 2px; background: var(--ink-2); border-radius: 1px; }
 .x::before { transform: translate(-50%, -50%) rotate(45deg); }
 .x::after { transform: translate(-50%, -50%) rotate(-45deg); }
-.x.small { width: 22px; height: 22px; }
+.x.small { width: 32px; height: 32px; }
 .x.small::before, .x.small::after { width: 10px; }
 .vlist { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
 .vlist button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 8px; border: 0; background: none; border-radius: 9px; text-align: left; }

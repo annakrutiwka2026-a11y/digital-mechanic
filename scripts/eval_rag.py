@@ -86,9 +86,10 @@ def evaluate(item: dict) -> dict:
     if item["kind"] == "refusal":
         plain = re.sub(r"(ЯМЗ|ЗМЗ)-[\dМ.]+", " ", text)
         res["refusal_ok"] = bool(REFUSAL.search(text)) and not (nums(plain) - {"0"}) and not sources
-    if item["kind"] == "cross_engine":
+    if item.get("forbidden"):
         bad = {canonical_number(n) for n in item.get("forbidden") or []}
-        res["forbidden_absent"] = not (bad & text_nums)
+        plain = re.sub(r"(ЯМЗ|ЗМЗ)-[\dМ.]+", " ", text)
+        res["forbidden_absent"] = not (bad & nums(plain))
     keys = ("page_hit", "numbers_ok", "refusal_ok", "forbidden_absent", "engine_lock", "guard_clean")
     if item["kind"] == "cross_engine":
         keys = ("forbidden_absent", "engine_lock")   # снятие чужих чисел проверкой здесь — ожидаемое поведение

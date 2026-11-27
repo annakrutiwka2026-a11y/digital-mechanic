@@ -36,14 +36,21 @@ app = FastAPI(title="Цифровой механик", version="1.0.0", lifespan
 _STATS = {"requests": 0, "tokens": 0, "cost_rub": 0.0, "seconds": 0.0, "by_kind": defaultdict(lambda: [0, 0, 0.0])}
 _stats_lock = threading.Lock()
 _hits: dict[str, deque] = defaultdict(deque)
+_all_hits: deque = deque()
 
 
 def _rate_limit(request: Request, limit: int = 40, window: int = 600) -> None:
+    """Предел частоты на публичном стенде: на адрес и общий (заголовок адреса можно подделать)."""
     if not settings.public_demo:
         return
+    now = time.time()
+    while _all_hits and now - _all_hits[0] > 60:
+        _all_hits.popleft()
+    if len(_all_hits) >= 30:
+        raise HTTPException(429, "Стенд перегружен запросами, повторите через минуту")
+    _all_hits.append(now)
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0]
     q = _hits[ip]
-    now = time.time()
     while q and now - q[0] > window:
         q.popleft()
     if len(q) >= limit:
@@ -151,9 +158,12 @@ def submit_ticket(body: TicketIn, request: Request):
     if ml.get("status") != "anomaly" or ml.get("anomaly_type") != t["anomaly_type"]:
         raise HTTPException(422, "Тип отклонения в заявке не совпадает с результатом проверки")
     lib = get_library()
-    allowed = {m.designation for m in lib.docs_for_engine(get_fleet().get(t["vehicle_id"])["engine_model"])}
-    if any(r["manual"] not in allowed for r in t["references"]):
-        raise HTTPException(422, "Ссылка на руководство другого двигателя")
+    docs = {m.designation: m.id for m in lib.docs_for_engine(get_fleet().get(t["vehicle_id"])["engine_model"])}
+    for r in t["references"]:
+        if r["manual"] not in docs:
+            raise HTTPException(422, "Ссылка на руководство другого двигателя")
+        if r["pdf_page"] > lib.page_count.get(docs[r["manual"]], 0):
+            raise HTTPException(422, f"В «{r['manual']}» нет страницы {r['pdf_page']}")
     try:
         res = clients.create_ticket(t)
     except clients.ServiceError as e:

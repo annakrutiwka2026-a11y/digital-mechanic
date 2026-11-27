@@ -13,7 +13,7 @@ from app.fleet import get_fleet
 from app.knowledge.guard import check_answer
 from app.knowledge.search import search_manuals
 from app.knowledge.store import get_library
-from app.knowledge.text import canonical_number, tokens
+from app.knowledge.text import canonical_number
 
 MAX_STEPS = 6
 
@@ -34,16 +34,23 @@ def _masks(st: RunState, vehicle: dict) -> list[str]:
 
 
 def _ml_numbers(st: RunState, vehicle: dict) -> set[str]:
+    """Числа из ответа ML текущей проверки (score, уверенность — дробью и в процентах) и score прошлых
+    отклонений. Они сверяются с JSON ML, а не со страницами руководства."""
     nums: set[str] = set()
     for s in vehicle.get("sessions", []):
+        current = s["session_id"] == st.session_id
+        if not current and s["status"] != "anomaly":
+            continue
         for k in ("anomaly_score", "confidence"):
             v = s.get(k)
-            if v is not None:
-                nums.add(canonical_number(f"{v}"))
+            if v is None:
+                continue
+            nums.add(canonical_number(f"{v}"))
+            if current:
                 nums.add(str(int(round(v * 100))))
-        for m in re.findall(r"\d+(?:[.,]\d+)?", s.get("description") or ""):
-            nums.add(canonical_number(m))
-    nums.add(str(len(vehicle.get("sessions", []))))
+        if current:
+            for m in re.findall(r"\d+(?:[.,]\d+)?", s.get("description") or ""):
+                nums.add(canonical_number(m))
     return nums
 
 
@@ -97,9 +104,6 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
             {"id": "button_diagnose", "type": "function",
              "function": {"name": "get_diagnosis", "arguments": json.dumps(args, ensure_ascii=False)}}]})
         messages.append(tool_result_message("button_diagnose", "get_diagnosis", result))
-        if st.verdict and st.verdict.get("status") == "anomaly":
-            auto_searched = True
-            yield from _auto_fault_search(st, messages)
     try:
         for step in range(MAX_STEPS):
             msg = llm.chat(messages, TOOL_SPECS, usage)
@@ -129,10 +133,6 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
                 if "error" in result:
                     yield {"type": "tool_error", "name": name, "text": result["error"]}
                 messages.append(tool_result_message(tc.get("id") or name, name, result))
-            searched = any(ev.get("type") == "search" for ev in st.events)
-            if st.verdict and st.verdict.get("status") == "anomaly" and not searched and not auto_searched:
-                auto_searched = True
-                yield from _auto_fault_search(st, messages)
         if final is None:
             msg = llm.chat(messages + [{"role": "user", "content": "Дай итоговый ответ механику по найденному."}],
                            None, usage)
@@ -141,14 +141,15 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
         cited = _has_real_citation(final, st)
         if not searched and _needs_manual(message, final) and (not cited or _REFUSAL.search(final)):
             # Правило агента: «в руководстве нет» допустимо только после поиска по руководству.
-            yield {"type": "tool", "name": "search_manual", "args": {"query": message}}
+            query = _auto_query(message, st, vehicle)
+            yield {"type": "tool", "name": "search_manual", "args": {"query": query}}
             before = len(st.events)
-            result = run_tool("search_manual", {"query": message}, st)
+            result = run_tool("search_manual", {"query": query}, st)
             for ev in st.events[before:]:
                 yield ev
             messages.append({"role": "assistant", "content": "", "tool_calls": [
                 {"id": "auto_search", "type": "function",
-                 "function": {"name": "search_manual", "arguments": json.dumps({"query": message}, ensure_ascii=False)}}]})
+                 "function": {"name": "search_manual", "arguments": json.dumps({"query": query}, ensure_ascii=False)}}]})
             messages.append(tool_result_message("auto_search", "search_manual", result))
             msg = llm.chat(messages, None, usage)
             final = (msg.get("content") or "").strip()
@@ -201,6 +202,17 @@ def _fault_queries(st: RunState) -> list[str]:
             f"{title}: проверка, нормативные значения, порядок регулировки и ремонта"]
 
 
+def _auto_query(message: str, st: RunState, vehicle: dict) -> str:
+    """Запрос для обязательного поиска: вопрос механика плюс тип отклонения текущей проверки."""
+    extra = ""
+    for s in vehicle.get("sessions", []):
+        if s["session_id"] == st.session_id and s.get("anomaly_title"):
+            extra = f" {s['anomaly_title']}"
+    if re.search(r"своим ходом|перегна|эксплуатир|можно ли ехать|выпускать", message, re.IGNORECASE):
+        extra += " эксплуатация двигателя не допускается запрещается"
+    return (message + extra).strip()
+
+
 def _has_real_citation(text: str, st: RunState) -> bool:
     """Ссылка считается, только если источник с таким номером действительно найден в этом диалоге."""
     return any(int(n) in st.sources for n in re.findall(r"\[(\d{1,2})\]", text or ""))
@@ -218,7 +230,7 @@ def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
     lib = get_library()
     g = check_answer(text, {n: (s.doc_id, s.page) for n, s in st.sources.items()}, lib, st.allowed_docs,
                      _masks(st, vehicle), _ml_numbers(st, vehicle))
-    out_text = _trim_sections(_clean_observations(_auto_cite(_strip_service_notes(g.text), st), st, vehicle))
+    out_text = _trim_sections(_clean_observations(_strip_service_notes(g.text), st, vehicle))
     if not out_text.strip():
         out_text = (f"В руководствах на {st.engine} подтверждённых сведений по этому вопросу нет. "
                     f"Ответ строится только по документации двигателя выбранного ТС.")
@@ -317,29 +329,6 @@ def _memory_line(st: RunState, vehicle: dict) -> str:
         return ""
     ids = ", ".join(f"{p['session_id']} ({(p.get('checked_at') or '')[8:10]}.{(p.get('checked_at') or '')[5:7]})" for p in prev[-3:])
     return f"Ранее отклонения по этому ТС: {ids}."
-
-
-def _auto_cite(text: str, st: RunState) -> str:
-    """Пункты без ссылки получают ссылку на страницу, с которой совпадают по словам (не меньше 60 %)."""
-    if not st.sources:
-        return text
-    lib = get_library()
-    page_stems = {n: set(tokens(lib.page(s.doc_id, s.page).text)) for n, s in st.sources.items()}
-    out = []
-    for line in text.split("\n"):
-        core = line.strip()
-        if (not core or re.search(r"\[\d{1,2}\]", core) or core.startswith(("**", "#"))
-                or len(core) < 25):
-            out.append(line)
-            continue
-        words = [w for w in tokens(core) if not w[0].isdigit()]
-        best, best_share = None, 0.0
-        for n, stems in page_stems.items():
-            share = sum(1 for w in words if w in stems) / max(1, len(words))
-            if share > best_share:
-                best, best_share = n, share
-        out.append(line + f" [{best}]" if best and best_share >= 0.6 and len(words) >= 4 else line)
-    return "\n".join(out)
 
 
 def _fallback(st: RunState, message: str, reason: str) -> Iterator[dict]:

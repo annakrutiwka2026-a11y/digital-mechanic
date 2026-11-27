@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 from app import clients
 from app.fleet import classify, get_fleet, trend
-from app.knowledge.search import search_manuals
+from app.knowledge.search import engine_codes, search_manuals
 from app.knowledge.store import get_library
 from app.knowledge.text import tokens
 from app.tickets import store as ticket_store
@@ -139,13 +139,12 @@ def _get_diagnosis(args: dict, st: RunState) -> dict:
     if verdict.get("flags"):
         out["warnings"] = [f["text"] for f in verdict["flags"]]
     if verdict["status"] == "anomaly":
-        out["next"] = (f"Вызови search_manual дважды: 1) признаки и причины неисправности «{verdict['anomaly_title']}» "
-                       f"(таблица возможных неисправностей); 2) нормативы и порядок проверки по этой системе "
-                       f"(значения давления, зазоров, моментов, порядок операций). Затем дай ответ по разделам.")
+        out["context"] = (f"Чтобы объяснить отклонение «{verdict['anomaly_title']}», нужны признаки, причины, порядок "
+                          f"проверки и нормативы из руководства на {st.engine}.")
     elif verdict["status"] == "check_failed":
-        out["next"] = "Выводов о двигателе не делай. Одной-двумя фразами попроси повторить запись."
+        out["context"] = "Запись непригодна: выводов о двигателе нет, нужна повторная запись."
     else:
-        out["next"] = "Ответь одной-двумя фразами без разделов. Если ранее были отклонения или заявки, сравни."
+        out["context"] = "Отклонений нет. Если ранее были отклонения или заявки, их стоит сравнить с этим результатом."
     return out
 
 
@@ -164,14 +163,20 @@ def _search_manual(args: dict, st: RunState) -> dict:
     results = []
     for h in hits:
         n = st.add_source(h.doc_id, h.page, h.excerpt)
-        results.append({"source": n, "document": h.designation, "pdf_page": h.page, "text": h.excerpt})
+        item = {"source": n, "document": h.designation, "pdf_page": h.page, "text": h.excerpt}
+        mods = engine_codes(get_library().page(h.doc_id, h.page).text)
+        if len(mods) > 1:
+            item["modifications_on_page"] = mods
+        results.append(item)
     st.events.append({"type": "search", "query": query,
                       "pages": [{"source": r["source"], "document": r["document"], "pdf_page": r["pdf_page"]}
                                 for r in results]})
     docs = ", ".join(m.designation for m in get_library().docs_for_engine(st.engine))
     return {"engine_model": st.engine, "documents": docs, "results": results,
             "rule": "Факты и числа брать только из этих фрагментов, после каждого факта ставить [source]. "
-                    "Если ответа во фрагментах нет, так и сказать."}
+                    "Если ответа во фрагментах нет, так и сказать. Если на странице несколько модификаций "
+                    f"(modifications_on_page), значения в таблице идут по столбцам в этом порядке: бери столбец "
+                    f"{st.engine}."}
 
 
 def _get_vehicle_history(args: dict, st: RunState) -> dict:

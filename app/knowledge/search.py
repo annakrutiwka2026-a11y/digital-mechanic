@@ -28,6 +28,28 @@ class Hit:
     title: str
 
 
+_ENGINE_CODE = re.compile(r"(ЯМЗ|ЗМЗ)\s?-\s?(\d{3,5}(?:\.\d{2})?[А-ЯЁA-Z0-9-]*)")
+
+
+def engine_codes(text: str) -> list[str]:
+    """Модели двигателей, упомянутые на странице, в порядке появления (порядок столбцов в таблицах)."""
+    out: list[str] = []
+    for brand, code in _ENGINE_CODE.findall(text or ""):
+        name = f"{brand}-{code.rstrip('-')}"
+        if name not in out:
+            out.append(name)
+    return out[:12]
+
+
+def _own_code(engine: str, code: str) -> bool:
+    e = engine.split("-", 1)[-1].lower()
+    c = code.split("-", 1)[-1].lower()
+    base = re.match(r"\d+", e).group(0) if re.match(r"\d+", e) else e
+    if base.startswith("409"):
+        return c.startswith("409")
+    return c.startswith(base)
+
+
 class _BM25:
     def __init__(self, docs: list[list[str]], k1: float = 1.3, b: float = 0.72):
         self.k1, self.b = k1, b
@@ -85,6 +107,12 @@ class EngineIndex:
                 sims = self.emb_rows @ vec
                 for r, i in enumerate(np.argsort(-sims)[:40]):
                     ranks[int(i)] = ranks.get(int(i), 0) + 1.0 / (60 + r)
+        # страницы, где упомянуты только другие модификации (ЯМЗ-238 в руководстве ЯМЗ-236), идут ниже
+        for i in list(ranks):
+            doc_id, page = self.keys[i]
+            codes = engine_codes(self.lib.pages[(doc_id, page)].text)
+            if codes and not any(_own_code(self.engine, c) for c in codes):
+                ranks[i] *= 0.6
         best = sorted(ranks.items(), key=lambda x: -x[1])[:k]
         hits = []
         for i, sc in best:
