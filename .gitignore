@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+var/
+data/manuals/*.pdf
+data/index/embeddings_cache.npz
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+.pytest_cache/
