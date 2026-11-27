@@ -63,7 +63,7 @@ def main() -> None:
                  f"{fmt(PRICES['llm_in'])}/{fmt(PRICES['llm_out'])} ₽ за 1000 токенов с НДС, здесь без НДС 22 %. "
                  f"Токены — среднее по {c1['n']} замерам сценария С1 на заглушках заказчика (eval/scenarios.json).")
     ws["A18"] = (f"Другие запросы, без НДС: вопрос механика по руководству {fmt(per_request(q))} ₽ "
-                 f"({len(qs)} контрольных вопросов), норма {fmt(per_request(norm))} ₽, сбой записи "
+                 f"(среднее по {len(qs)} контрольным вопросам), норма {fmt(per_request(norm))} ₽, сбой записи "
                  f"{fmt(per_request(failed))} ₽. Вердикт строится без модели.")
     ws["A19"] = (f"Хостинг: Yandex Serverless Containers 1 vCPU, 2 ГБ — не больше {fmt(infra / VAT)} ₽ на запрос сверх "
                  f"бесплатного объёма. Парк {FLEET['vehicles']} ТС, {m['checks']} проверок в месяц — "
