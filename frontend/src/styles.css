@@ -61,11 +61,11 @@ main.wide { max-width: 1120px; }
 
 /* выбор машины и проверки */
 .car { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; }
-.car-pick { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: none; border: 0; padding: 0; text-align: left; }
+.car-pick { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: none; border: 0; padding: 0 26px 0 0; text-align: left; position: relative; }
 .car-meta { display: flex; flex-direction: column; min-width: 120px; flex: 1; font-size: 15px; color: var(--ink-2); }
 .car-meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .car-engine { font-weight: 650; color: var(--ink); }
-.chev { width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: 0 4px 4px 0; flex: none; }
+.chev { position: absolute; right: 6px; top: 50%; width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-75%) rotate(45deg); }
 .checks { display: flex; gap: 6px; margin: 14px 0 12px; overflow-x: auto; scrollbar-width: none; }
 .checks::-webkit-scrollbar { display: none; }
 .check { flex: 1 0 auto; min-width: 74px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px 8px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); position: relative; overflow: hidden; }
@@ -263,7 +263,7 @@ pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; backgrou
 .prow.ok::before { background: var(--ok); }
 .prow:hover, .prow.on { background: #f6f5f2; }
 .prow-main { display: flex; flex-direction: column; min-width: 0; }
-.prow-reason { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow-reason { font-size: 15px; font-weight: 600; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .prow-sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prow-score { display: flex; align-items: center; gap: 4px; font-size: 15px; }
 .prow-score b { font-weight: 650; }

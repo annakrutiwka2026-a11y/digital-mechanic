@@ -84,6 +84,8 @@ def trend(history: list[dict]) -> dict:
     series = " → ".join(f"{v:.2f}".replace(".", ",") for v in vals)
     if last >= prev + 0.05 and last >= first + 0.15:
         direction = "рост"
+    elif last >= 0.5 and prev >= 0.5:
+        direction = "отклонение повторяется"
     elif last <= prev - 0.15 and max(vals[:-1]) >= 0.5:
         direction = "снижение после отклонения"
     elif last <= prev - 0.15:
@@ -120,7 +122,7 @@ def classify(last: dict, hist: list[dict]) -> dict:
             reason = last.get("anomaly_title") or "отклонение"
             if not reliable:
                 reason += ", результат требует подтверждения повторной записью"
-    if tr["direction"] == "рост" and level != "карантин":
+    if tr["direction"] in ("рост", "отклонение повторяется") and level != "карантин":
         if level == "норма":
             level = "требует внимания"
             reason = "рост anomaly_score по последним проверкам"

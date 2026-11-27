@@ -5,7 +5,7 @@ import { dateShort, num } from "../format";
 export function TrendChart({ checks, current }: { checks: Check[]; current?: string | null }) {
   const pts = checks.slice(-5);
   if (pts.length < 2) return null;
-  const W = 340, H = 132, L = 34, R = 10, T = 12, B = 30;
+  const W = 340, H = 132, L = 30, R = 28, T = 14, B = 30;
   const x = (i: number) => L + (i * (W - L - R)) / Math.max(1, pts.length - 1);
   const y = (v: number) => T + (1 - v) * (H - T - B);
   const scored = pts.map((c, i) => ({ c, i })).filter((p) => p.c.anomaly_score != null);

@@ -5,7 +5,7 @@ type Open = (s: Source) => void;
 
 /** Короткая метка документа: «РК», «РЭ»; у руководств ЗМЗ один документ на двигатель — метка не нужна. */
 export function docTag(designation: string): string {
-  const m = designation.match(/\b(РЭ|РК)\s*$/);
+  const m = designation.match(/(?:^|\s)(РЭ|РК)\s*$/);
   return m ? m[1] : "";
 }
 

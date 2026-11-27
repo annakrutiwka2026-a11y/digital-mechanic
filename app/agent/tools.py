@@ -132,9 +132,9 @@ def _get_diagnosis(args: dict, st: RunState) -> dict:
     prev_anom = [s for s in hist[:-1] if s["status"] == "anomaly"]
     if prev_anom:
         p = prev_anom[-1]
-        out["memory"] = (f"Ранее по ТС: {len(prev_anom)} проверок с отклонением, последняя {p['session_id']} "
-                         f"({(p.get('checked_at') or '')[:10]}): {p['anomaly_type']} «{p['anomaly_title']}», "
-                         f"score {p['anomaly_score']}. Сравни с текущим результатом.")
+        out["memory"] = ("Ранее отклонения по этому ТС: " + ", ".join(
+            f"{x['session_id']} ({x['anomaly_type']} «{x['anomaly_title']}», score {x['anomaly_score']})"
+            for x in prev_anom[-3:]) + ". Если упоминаешь историю, перепиши эту строку без изменений.")
     out["tickets_for_vehicle"] = [{k: t[k] for k in ("ticket_id", "anomaly_type", "created_at")} for t in tickets]
     if verdict.get("flags"):
         out["warnings"] = [f["text"] for f in verdict["flags"]]
@@ -160,7 +160,7 @@ def _search_manual(args: dict, st: RunState) -> dict:
     query = (args.get("query") or "").strip()
     if not query:
         return {"error": "пустой запрос"}
-    hits = search_manuals(st.engine, query, k=5)
+    hits = search_manuals(st.engine, query, k=int(args.get("k") or 5))
     results = []
     for h in hits:
         n = st.add_source(h.doc_id, h.page, h.excerpt)

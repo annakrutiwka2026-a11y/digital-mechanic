@@ -95,7 +95,7 @@ class EngineIndex:
         return hits
 
 
-def excerpt(text: str, q_tokens: list[str], size: int = 2300) -> str:
+def excerpt(text: str, q_tokens: list[str], size: int = 1800) -> str:
     """Самое насыщенное словами запроса окно страницы. Короткая страница отдаётся целиком."""
     if len(text) <= size:
         return text

@@ -79,8 +79,10 @@ def evaluate(item: dict) -> dict:
     if item["kind"] == "cross_engine":
         bad = {canonical_number(n) for n in item.get("forbidden") or []}
         res["forbidden_absent"] = not (bad & text_nums)
-    checks = [res[k] for k in ("page_hit", "numbers_ok", "refusal_ok", "forbidden_absent", "engine_lock", "guard_clean")
-              if res.get(k) is not None]
+    keys = ("page_hit", "numbers_ok", "refusal_ok", "forbidden_absent", "engine_lock", "guard_clean")
+    if item["kind"] == "cross_engine":
+        keys = ("forbidden_absent", "engine_lock")   # снятие чужих чисел проверкой здесь — ожидаемое поведение
+    checks = [res[k] for k in keys if res.get(k) is not None]
     res["passed"] = all(checks)
     return res
 

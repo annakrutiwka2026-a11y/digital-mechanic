@@ -78,7 +78,7 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
     });
   }
 
-  async function send(message: string, shown?: string) {
+  async function send(message: string, shown?: string, action?: string) {
     if (!vehicle || busy || !message.trim()) return;
     const history = turns.slice(-10).map((t) => ({ role: t.role, content: t.text }));
     setTurns((prev) => [...prev, { role: "user", text: shown ?? message }, { role: "assistant", text: "", sources: [], trace: [], pending: true }]);
@@ -86,7 +86,7 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
     setInput("");
     try {
       await chatStream(
-        { vehicle_id: vehicle.vehicle_id, session_id: sessionId, message, history, mode: "mechanic", sources: knownSources },
+        { vehicle_id: vehicle.vehicle_id, session_id: sessionId, message, history, mode: "mechanic", sources: knownSources, action },
         onEvent,
       );
     } catch (err) {
@@ -169,7 +169,7 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
           ))}
         </div>
         <button type="button" className="go" disabled={busy || !sessionId}
-          onClick={() => void send(`Получить результат диагностики: проверка ${sessionId}`, "Результат диагностики")}>
+          onClick={() => void send(`Получить результат диагностики: проверка ${sessionId}`, `Результат проверки ${sessionId}`, "diagnose")}>
           Получить результат
         </button>
       </section>

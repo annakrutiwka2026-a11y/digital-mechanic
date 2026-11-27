@@ -5,6 +5,7 @@ import json
 import threading
 import time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -22,7 +23,14 @@ from app.knowledge.store import get_library
 from app.tickets import TicketError, store as ticket_store, validate
 from app.verdict import build_verdict
 
-app = FastAPI(title="Цифровой механик", version="1.0.0",
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    get_library()
+    get_fleet()
+    yield
+
+
+app = FastAPI(title="Цифровой механик", version="1.0.0", lifespan=lifespan,
               description="AI-агент для диагностики ДВС коммерческого транспорта по результатам НейроДВС.")
 
 _STATS = {"requests": 0, "tokens": 0, "cost_rub": 0.0, "seconds": 0.0, "by_kind": defaultdict(lambda: [0, 0, 0.0])}
@@ -41,12 +49,6 @@ def _rate_limit(request: Request, limit: int = 40, window: int = 600) -> None:
     if len(q) >= limit:
         raise HTTPException(429, "Слишком много запросов с одного адреса, повторите через несколько минут")
     q.append(now)
-
-
-@app.on_event("startup")
-def _warm() -> None:
-    get_library()
-    get_fleet()
 
 
 @app.get("/api/health")
@@ -89,6 +91,7 @@ class ChatIn(BaseModel):
     history: list[dict] = []
     mode: str = "mechanic"
     sources: list[dict] = []
+    action: str | None = None
 
 
 @app.post("/api/chat")
@@ -98,11 +101,12 @@ def chat(body: ChatIn, request: Request):
     def gen():
         kind = "question"
         low = body.message.lower()
-        if "результат диагностики" in low:
+        if body.action == "diagnose" or "результат диагностики" in low:
             kind = "diagnosis"
         elif "заявк" in low:
             kind = "ticket"
-        for ev in loop.run(body.vehicle_id, body.session_id, body.message, body.history, body.mode, body.sources):
+        for ev in loop.run(body.vehicle_id, body.session_id, body.message, body.history, body.mode, body.sources,
+                           body.action):
             if ev["type"] == "usage":
                 u = ev["usage"]
                 with _stats_lock:

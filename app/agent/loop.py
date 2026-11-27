@@ -28,7 +28,8 @@ def _masks(st: RunState, vehicle: dict) -> list[str]:
         masks += re.findall(r"\d{3,5}(?:\.\d+)?(?:М2)?", e)
     for s in vehicle.get("sessions", []):
         masks.append(s["session_id"])
-    masks += ["ЯМЗ", "ЗМЗ", "НейроДВС", "mock-v1", "F01", "F14"]
+    masks += ["ЯМЗ-236", "ЯМЗ-536", "ЗМЗ-5234", "ЗМЗ-409", "ЗМЗ-40904", "ЗМЗ-40905",
+              "ЯМЗ", "ЗМЗ", "НейроДВС", "mock-v1", "F01", "F14"]
     return masks
 
 
@@ -47,7 +48,7 @@ def _ml_numbers(st: RunState, vehicle: dict) -> set[str]:
 
 
 def run(vehicle_id: str, session_id: str | None, message: str, history: list[dict], mode: str = "mechanic",
-        known_sources: list[dict] | None = None) -> Iterator[dict]:
+        known_sources: list[dict] | None = None, action: str | None = None) -> Iterator[dict]:
     """Генератор событий для интерфейса: tool, verdict, search, ticket_draft, answer, usage, error."""
     t0 = time.time()
     fleet = get_fleet()
@@ -80,11 +81,36 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
     messages.append({"role": "user", "content": message})
 
     final = None
+    auto_searched = False
+    if action == "diagnose" and session_id:
+        # F2: кнопка «Получить результат диагностики» вызывает ML-сервис сразу, вердикт показывается без ожидания
+        # модели. Дальше модель получает результат как вызов инструмента и сама решает, что делать.
+        args = {"vehicle_id": vehicle_id, "session_id": session_id}
+        yield {"type": "tool", "name": "get_diagnosis", "args": args}
+        before = len(st.events)
+        result = run_tool("get_diagnosis", args, st)
+        for ev in st.events[before:]:
+            yield ev
+        if "error" in result:
+            yield {"type": "tool_error", "name": "get_diagnosis", "text": result["error"]}
+        messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": "button_diagnose", "type": "function",
+             "function": {"name": "get_diagnosis", "arguments": json.dumps(args, ensure_ascii=False)}}]})
+        messages.append(tool_result_message("button_diagnose", "get_diagnosis", result))
+        if st.verdict and st.verdict.get("status") == "anomaly":
+            auto_searched = True
+            yield from _auto_fault_search(st, messages)
     try:
         for step in range(MAX_STEPS):
             msg = llm.chat(messages, TOOL_SPECS, usage)
             calls = msg.get("tool_calls") or []
             if not calls:
+                searched = any(ev.get("type") == "search" for ev in st.events)
+                if st.verdict and st.verdict.get("status") == "anomaly" and not searched and not auto_searched:
+                    # Правило агента: рекомендации по отклонению — только по найденным страницам руководства.
+                    auto_searched = True
+                    yield from _auto_fault_search(st, messages)
+                    continue
                 final = (msg.get("content") or "").strip()
                 break
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
@@ -103,12 +129,17 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
                 if "error" in result:
                     yield {"type": "tool_error", "name": name, "text": result["error"]}
                 messages.append(tool_result_message(tc.get("id") or name, name, result))
+            searched = any(ev.get("type") == "search" for ev in st.events)
+            if st.verdict and st.verdict.get("status") == "anomaly" and not searched and not auto_searched:
+                auto_searched = True
+                yield from _auto_fault_search(st, messages)
         if final is None:
             msg = llm.chat(messages + [{"role": "user", "content": "Дай итоговый ответ механику по найденному."}],
                            None, usage)
             final = (msg.get("content") or "").strip()
         searched = any(ev.get("type") == "search" for ev in st.events)
-        if not searched and not st.sources and _needs_manual(message, final):
+        cited = bool(re.search(r"\[\d{1,2}\]", final))
+        if not searched and _needs_manual(message, final) and (not cited or _REFUSAL.search(final)):
             # Правило агента: «в руководстве нет» допустимо только после поиска по руководству.
             yield {"type": "tool", "name": "search_manual", "args": {"query": message}}
             before = len(st.events)
@@ -138,6 +169,27 @@ _TECH = re.compile(r"момент|затяжк|зазор|давлени|нор�
 _REFUSAL = re.compile(r"(сведений\s+(по\s+\S+\s+)?нет|нет\s+сведений|не\s+найден|подтверждённых сведений)", re.IGNORECASE)
 
 
+def _auto_fault_search(st: RunState, messages: list[dict]):
+    for q in _fault_queries(st):
+        call_id = f"auto_{len(messages)}"
+        yield {"type": "tool", "name": "search_manual", "args": {"query": q}}
+        before = len(st.events)
+        result = run_tool("search_manual", {"query": q, "k": 4}, st)
+        for ev in st.events[before:]:
+            yield ev
+        messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": call_id, "type": "function",
+             "function": {"name": "search_manual", "arguments": json.dumps({"query": q}, ensure_ascii=False)}}]})
+        messages.append(tool_result_message(call_id, "search_manual", result))
+
+
+def _fault_queries(st: RunState) -> list[str]:
+    v = st.verdict or {}
+    title = v.get("anomaly_title") or ""
+    return [f"{title}: признаки и причины неисправности, возможные неисправности и способы устранения",
+            f"{title}: проверка, нормативные значения, порядок регулировки и ремонта"]
+
+
 def _needs_manual(message: str, answer: str) -> bool:
     """Технический вопрос, на который модель ответила без поиска по руководству."""
     low = message.lower()
@@ -150,7 +202,7 @@ def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
     lib = get_library()
     g = check_answer(text, {n: (s.doc_id, s.page) for n, s in st.sources.items()}, lib, st.allowed_docs,
                      _masks(st, vehicle), _ml_numbers(st, vehicle))
-    out_text = _auto_cite(g.text, st)
+    out_text = _trim_sections(_clean_observations(_auto_cite(_strip_service_notes(g.text), st), st, vehicle))
     if not out_text.strip():
         out_text = (f"В руководствах на {st.engine} подтверждённых сведений по этому вопросу нет. "
                     f"Ответ строится только по документации двигателя выбранного ТС.")
@@ -178,6 +230,77 @@ def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
                       "removed": [{"text": r.text, "numbers": r.numbers} for r in g.removed],
                       "corrected": g.corrected, "engine_model": st.engine,
                       "documents": [m.designation for m in lib.docs_for_engine(st.engine)]}}
+
+
+_SERVICE = re.compile(r"\s*[\[(](?:из|по данным|источник:?)\s[^\])]{0,60}(?:get_|search_|prepare_|ML|истори|проверк|результат)[^\])]{0,60}[\])]",
+                      re.IGNORECASE)
+
+
+def _strip_service_notes(text: str) -> str:
+    """Служебные пометки модели («[из результата get_diagnosis]») механику не показываются."""
+    text = _SERVICE.sub("", text)
+    text = re.sub(r"\b(get_diagnosis|search_manual|get_vehicle_history|prepare_ticket|get_fleet_overview)\b", "", text)
+    return re.sub(r"[ \t]+([.,;:])", r"\1", text)
+
+
+_LIMITS = {"наблюдени": 3, "гипотез": 3, "проверк": 4, "возможный ремонт": 3, "ремонт": 3, "ограничени": 1}
+
+
+def _trim_sections(text: str) -> str:
+    """Не больше 3–4 пунктов в разделе: механик читает ответ с телефона."""
+    out, section, count = [], "", 0
+    for line in text.split("\n"):
+        stripped = line.strip()
+        h = re.match(r"^(?:#{1,4}\s*|\*\*)([^*:]+)", stripped)
+        if h and (stripped.startswith("#") or stripped.startswith("**")) and len(stripped) < 40:
+            section, count = h.group(1).strip().lower(), 0
+            out.append(line)
+            continue
+        if re.match(r"^(?:[-•*]|\d{1,2}[.)])\s+", stripped):
+            count += 1
+            limit = next((v for k, v in _LIMITS.items() if section.startswith(k)), 6)
+            if count > limit:
+                continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _clean_observations(text: str, st: RunState, vehicle: dict) -> str:
+    """В «Наблюдениях» — данные ML и история ТС: ссылки на руководство там не ставятся. Строки с номерами
+    проверок, которых нет у ТС или которые названы отклонением, хотя были нормой, заменяются фактами из истории."""
+    status = {s["session_id"]: s["status"] for s in vehicle.get("sessions", [])}
+    out, section = [], ""
+    for line in text.split("\n"):
+        h = re.match(r"^\s*(?:#{1,4}\s*|\*\*)([^*:]+)", line)
+        if h and (line.strip().startswith("#") or line.strip().startswith("**")):
+            section = h.group(1).strip().lower()
+        ids = re.findall(r"S-\d{4}", line)
+        if ids:
+            wrong = [i for i in ids if i not in status
+                     or (re.search(r"отклон|аналогич|повтор|неисправ", line, re.I) and status[i] != "anomaly"
+                         and i != st.session_id)]
+            if wrong:
+                memory = _memory_line(st, vehicle)
+                if memory:
+                    out.append(f"- {memory}")
+                continue
+        if section.startswith("наблюдени"):
+            line = re.sub(r"\s*\[\d{1,2}\]", "", line)
+        out.append(line)
+    return "\n".join(out)
+
+
+def _memory_line(st: RunState, vehicle: dict) -> str:
+    prev = []
+    for s in vehicle.get("sessions", []):
+        if s["session_id"] == st.session_id:
+            break
+        if s["status"] == "anomaly":
+            prev.append(s)
+    if not prev:
+        return ""
+    ids = ", ".join(f"{p['session_id']} ({(p.get('checked_at') or '')[8:10]}.{(p.get('checked_at') or '')[5:7]})" for p in prev[-3:])
+    return f"Ранее отклонения по этому ТС: {ids}."
 
 
 def _auto_cite(text: str, st: RunState) -> str:

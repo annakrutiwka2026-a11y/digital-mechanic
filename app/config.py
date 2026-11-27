@@ -65,7 +65,7 @@ class Settings:
 
 def load_settings() -> Settings:
     folder = _get("LLM_FOLDER_ID")
-    model = _get("LLM_MODEL", f"gpt://{folder}/aliceai-llm/latest" if folder else "")
+    model = _get("LLM_MODEL", f"gpt://{folder}/aliceai-llm-flash/latest" if folder else "")
     return Settings(
         mock_ml_url=_get("MOCK_ML_URL", "http://127.0.0.1:8001").rstrip("/"),
         mock_toir_url=_get("MOCK_TOIR_URL", "http://127.0.0.1:8002").rstrip("/"),
@@ -77,9 +77,9 @@ def load_settings() -> Settings:
         embed_url=_get("EMBED_URL", "https://llm.api.cloud.yandex.net/foundationModels/v1/textEmbedding"),
         embed_doc_model=_get("EMBED_DOC_MODEL", f"emb://{folder}/text-search-doc/latest" if folder else ""),
         embed_query_model=_get("EMBED_QUERY_MODEL", f"emb://{folder}/text-search-query/latest" if folder else ""),
-        # цены Yandex AI Studio с НДС на 27.11.2026, синхронный режим Alice AI LLM
-        price_in_per_1k_rub=float(_get("LLM_PRICE_IN_PER_1K_RUB", "0.5") or 0.5),
-        price_out_per_1k_rub=float(_get("LLM_PRICE_OUT_PER_1K_RUB", "1.2") or 1.2),
+        # цены Yandex AI Studio с НДС на 27.11.2026, синхронный режим Alice AI LLM Flash
+        price_in_per_1k_rub=float(_get("LLM_PRICE_IN_PER_1K_RUB", "0.1") or 0.1),
+        price_out_per_1k_rub=float(_get("LLM_PRICE_OUT_PER_1K_RUB", "0.2") or 0.2),
         price_embed_per_1k_rub=float(_get("EMBED_PRICE_PER_1K_RUB", "0.0101") or 0.0101),
         data_dir=Path(_get("DATA_DIR", str(ROOT / "data"))),
         index_dir=Path(_get("INDEX_DIR", str(ROOT / "data" / "index"))),
@@ -88,7 +88,7 @@ def load_settings() -> Settings:
         db_path=Path(_get("DB_PATH", str(ROOT / "var" / "mechanic.sqlite3"))),
         http_timeout=float(_get("HTTP_TIMEOUT", "15") or 15),
         public_demo=_flag("PUBLIC_DEMO"),
-        daily_token_limit=int(_get("DAILY_TOKEN_LIMIT", "1500000") or 1500000),
+        daily_token_limit=int(_get("DAILY_TOKEN_LIMIT", "1000000") or 1000000),
     )
 
 
