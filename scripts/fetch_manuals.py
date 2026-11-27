@@ -8,7 +8,7 @@ PDF в репозиторий не входят: индекс для поиск�
 from __future__ import annotations
 
 import json
-import sys
+import re
 import threading
 import time
 import urllib.parse
@@ -17,10 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from app.config import settings  # noqa: E402
-from app.knowledge.store import load_manuals  # noqa: E402
+MANUALS_DIR = ROOT / "data" / "manuals"
 
 PUBLIC_KEY = "https://disk.yandex.ru/d/QdAA8p4m0ySe8Q"
 API = "https://cloud-api.yandex.net/v1/disk/public/resources"
@@ -67,10 +64,16 @@ def fetch(name: str, dst: Path, workers: int = 32) -> None:
     print(f"загружен: {name}, {size / 1e6:.1f} МБ за {time.time() - t0:.0f} с")
 
 
+def manual_files() -> list[str]:
+    """Имена PDF из config/manuals.yaml без сторонних библиотек: скрипт запускается до установки зависимостей."""
+    text = (ROOT / "config" / "manuals.yaml").read_text(encoding="utf-8")
+    return [m.strip().strip('"') for m in re.findall(r"^\s*file:\s*(.+)$", text, flags=re.MULTILINE)]
+
+
 def main() -> None:
-    settings.manuals_dir.mkdir(parents=True, exist_ok=True)
-    for m in load_manuals().values():
-        fetch(m.file, settings.manuals_dir / m.file)
+    MANUALS_DIR.mkdir(parents=True, exist_ok=True)
+    for name in manual_files():
+        fetch(name, MANUALS_DIR / name)
 
 
 if __name__ == "__main__":
