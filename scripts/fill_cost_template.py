@@ -98,6 +98,9 @@ def main() -> None:
          f"токенов, не больше {fmt(daily_cap(k) / VAT)} ₽ в сутки. В закрытом контуре локальная модель: вместо оплаты "
          f"токенов — затраты на свой сервер с GPU."),
     ]
+    # подсказка шаблона (A16): допущения, ссылки на прайсы, затраты на свои серверы, что может изменить цифры
+    for topic in ("Допущения", "/pricing", "Своих серверов", "Что изменит цифры"):
+        assert any(topic in line for line in comment), topic
     for r, text in zip((17, 18, 19), comment):
         ws[f"A{r}"] = text
         lines = -(-len(text) // LINE_CHARS)
