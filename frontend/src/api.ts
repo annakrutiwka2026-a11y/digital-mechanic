@@ -26,6 +26,10 @@ export const api = {
     fetch(`/api/pages/${doc}/${page}?terms=${encodeURIComponent(terms.join("|"))}`).then((r) =>
       json<{ designation: string; title: string; pdf_page: number; pages: number; boxes: number[][]; text: string }>(r),
     ),
+  diagnosis: (vid: string, sid: string) =>
+    fetch(`/api/diagnosis/${encodeURIComponent(vid)}/${encodeURIComponent(sid)}`).then((r) =>
+      json<{ verdict: import("./types").Verdict; trend: Trend; history: Check[]; tickets: TicketRecord[] }>(r),
+    ),
   submitTicket: (t: Omit<Draft, "checks" | "source_ids" | "duplicate_of">) =>
     fetch("/api/tickets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(t) })
       .then((r) => json<{ ticket_id: string; status: string; payload: unknown }>(r)),

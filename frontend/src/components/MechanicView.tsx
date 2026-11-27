@@ -89,6 +89,13 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
     setInput("");
     const ctrl = new AbortController();
     abort.current = ctrl;
+    if (action === "diagnose") {
+      // вердикт строится без модели и показывается сразу; разбор агента приходит следом
+      api.diagnosis(vehicle.vehicle_id, sessionId).then((d) => {
+        if (!ctrl.signal.aborted)
+          patchLast((t) => (t.verdict ? t : { ...t, verdict: d.verdict, trend: d.trend, history: d.history, tickets: d.tickets }));
+      }).catch(() => undefined);
+    }
     try {
       await chatStream(
         { vehicle_id: vehicle.vehicle_id, session_id: sessionId, message, history, mode: "mechanic", sources: knownSources, action },

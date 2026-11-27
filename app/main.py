@@ -164,15 +164,18 @@ def submit_ticket(body: TicketIn, request: Request):
 
 @app.get("/api/diagnosis/{vehicle_id}/{session_id}")
 def diagnosis(vehicle_id: str, session_id: str):
-    """Вердикт без агента: используется для карточки ТС у главного механика."""
-    v = get_fleet().get(vehicle_id)
+    """Вердикт без модели (F2): показывается сразу, разбор агента приходит следом."""
+    fleet = get_fleet()
+    v = fleet.get(vehicle_id)
     if not v:
         raise HTTPException(404, "ТС нет в парке")
     try:
         ml = clients.diagnose(vehicle_id, session_id)
     except clients.ServiceError as e:
         raise HTTPException(e.status or 502, e.detail) from e
-    return build_verdict(ml, v)
+    hist = fleet.history(vehicle_id, session_id)
+    return {"verdict": build_verdict(ml, v), "trend": trend(hist), "history": hist,
+            "tickets": ticket_store.for_vehicle(vehicle_id)}
 
 
 @app.get("/api/pages/{doc_id}/{page}.webp")
