@@ -89,6 +89,7 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
 
     final = None
     auto_searched = False
+    permit_searched = False
     if action == "diagnose" and session_id:
         # F2: кнопка «Получить результат диагностики» вызывает ML-сервис сразу, вердикт показывается без ожидания
         # модели. Дальше модель получает результат как вызов инструмента и сама решает, что делать.
@@ -157,6 +158,25 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
             messages.append(tool_result_message("auto_search", "search_manual", result))
             msg = llm.chat(messages, None, usage)
             final = (msg.get("content") or "").strip()
+        if _PERMIT_TOPIC.search(message) and not _permission_supported(final, st) and not permit_searched:
+            # Вопрос «можно ли эксплуатировать / перегнать»: ищем в руководстве само требование о запрете.
+            permit_searched = True
+            query = _auto_query(message, st, vehicle)
+            yield {"type": "tool", "name": "search_manual", "args": {"query": query}}
+            before = len(st.events)
+            result = run_tool("search_manual", {"query": query}, st)
+            for ev in st.events[before:]:
+                yield ev
+            messages.append({"role": "assistant", "content": final})
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": "permit_search", "type": "function",
+                 "function": {"name": "search_manual", "arguments": json.dumps({"query": query}, ensure_ascii=False)}}]})
+            messages.append(tool_result_message("permit_search", "search_manual", result))
+            messages.append({"role": "user", "content": (
+                "Ответь на вопрос механика по найденным фрагментам: если в руководстве есть запрет или требование "
+                "остановить двигатель, процитируй его со ссылкой [n]; если такого требования нет, так и скажи.")})
+            msg = llm.chat(messages, None, usage)
+            final = (msg.get("content") or "").strip()
         if (st.sources and _needs_manual(message, final) and not _has_real_citation(final, st)
                 and not _REFUSAL.search(final)):
             # Технический ответ без ссылок на найденные страницы: один пересказ строго по фрагментам.
@@ -213,6 +233,16 @@ _PROHIBITION = re.compile(
     r"остановить\s+двигатель|прекратить\s+эксплуатаци|не\s+эксплуатир|остановк\w*\s+двигател",
     re.IGNORECASE,
 )
+
+
+def _permission_supported(text: str, st: RunState) -> bool:
+    """Ссылается ли ответ хотя бы на одну страницу, где написан запрет или требование остановки."""
+    lib = get_library()
+    for n in re.findall(r"\[(\d{1,2})\]", text or ""):
+        n = int(n)
+        if n in st.sources and _PROHIBITION.search(lib.page(st.sources[n].doc_id, st.sources[n].page).text):
+            return True
+    return False
 
 
 def _check_permission_claims(text: str, st: RunState, vehicle: dict) -> str:
