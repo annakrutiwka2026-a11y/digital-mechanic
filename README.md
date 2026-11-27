@@ -5,7 +5,7 @@ AI-агент для механика автопарка. Получает ре�
 и оформляет заявку на дефектовку в ТОиР после подтверждения механика.
 
 - Стенд: https://bbars9a7itjeudl1k2s2.containers.yandexcloud.net/
-- Видео: https://storage.yandexcloud.net/digital-mechanic-demo/index.html (полное, 85 с, и короткое, 48 с)
+- Видео: https://storage.yandexcloud.net/digital-mechanic-demo/index.html (полное, 93 с, и короткое, 51 с)
 - Задача: хакатон «ИИкузница», трек «Цифровой аватар», заказчик ООО «НейроДВС»
 
 ## Что видит механик

@@ -60,7 +60,17 @@ class TicketStore:
         self.path = path or settings.db_path
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
-        with self._conn() as c:
+        self._init_tables(self._conn())
+
+    def _conn(self):
+        if not self.path.exists():
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._init_tables(sqlite3.connect(self.path, timeout=5))
+        return sqlite3.connect(self.path, timeout=5)
+
+    @staticmethod
+    def _init_tables(c) -> None:
+        with c:
             c.execute("""create table if not exists tickets (
                 ticket_id text, vehicle_id text, session_id text, anomaly_type text, urgency text,
                 created_at text, payload text)""")
@@ -68,9 +78,6 @@ class TicketStore:
                 at text, vehicle_id text, session_id text, kind text, message text, tools text,
                 sources text, numbers_checked integer, numbers_verified integer, removed integer,
                 tokens integer, cost_rub real, seconds real, ticket_id text)""")
-
-    def _conn(self):
-        return sqlite3.connect(self.path, timeout=5)
 
     def add(self, ticket_id: str, ticket: dict) -> dict:
         rec = {"ticket_id": ticket_id, "vehicle_id": ticket["vehicle_id"], "session_id": ticket["session_id"],
