@@ -138,7 +138,7 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
                            None, usage)
             final = (msg.get("content") or "").strip()
         searched = any(ev.get("type") == "search" for ev in st.events)
-        cited = bool(re.search(r"\[\d{1,2}\]", final))
+        cited = _has_real_citation(final, st)
         if not searched and _needs_manual(message, final) and (not cited or _REFUSAL.search(final)):
             # Правило агента: «в руководстве нет» допустимо только после поиска по руководству.
             yield {"type": "tool", "name": "search_manual", "args": {"query": message}}
@@ -150,6 +150,17 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
                 {"id": "auto_search", "type": "function",
                  "function": {"name": "search_manual", "arguments": json.dumps({"query": message}, ensure_ascii=False)}}]})
             messages.append(tool_result_message("auto_search", "search_manual", result))
+            msg = llm.chat(messages, None, usage)
+            final = (msg.get("content") or "").strip()
+        if (st.sources and _needs_manual(message, final) and not _has_real_citation(final, st)
+                and not _REFUSAL.search(final)):
+            # Технический ответ без ссылок на найденные страницы: один пересказ строго по фрагментам.
+            messages.append({"role": "assistant", "content": final})
+            messages.append({"role": "user", "content": (
+                "Перепиши ответ только по найденным фрагментам руководства: после каждого утверждения поставь номер "
+                "источника [n]. Утверждения, которых нет во фрагментах, удали. Если ответа во фрагментах нет, "
+                f"напиши: «В руководстве на {st.engine} этих сведений нет»."
+            )})
             msg = llm.chat(messages, None, usage)
             final = (msg.get("content") or "").strip()
     except llm.LLMError as e:
@@ -188,6 +199,11 @@ def _fault_queries(st: RunState) -> list[str]:
     title = v.get("anomaly_title") or ""
     return [f"{title}: признаки и причины неисправности, возможные неисправности и способы устранения",
             f"{title}: проверка, нормативные значения, порядок регулировки и ремонта"]
+
+
+def _has_real_citation(text: str, st: RunState) -> bool:
+    """Ссылка считается, только если источник с таким номером действительно найден в этом диалоге."""
+    return any(int(n) in st.sources for n in re.findall(r"\[(\d{1,2})\]", text or ""))
 
 
 def _needs_manual(message: str, answer: str) -> bool:

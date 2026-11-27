@@ -181,3 +181,16 @@ def test_api_fleet_and_vehicle(api):
     assert sum(f["counts"].values()) == 50
     v = api.get("/api/vehicles/M199CH98").json()
     assert v["vehicle"]["engine_model"] == "ЗМЗ-40904.10" and v["manuals"]
+
+
+# ---------- правила агента ----------
+
+def test_citation_counts_only_if_source_was_found():
+    from app.agent.loop import _has_real_citation
+    from app.agent.tools import RunState
+
+    st = RunState(vehicle_id="M199CH98", session_id="S-0190", engine="ЗМЗ-40904.10")
+    assert not _has_real_citation("Давление падает [1].", st)       # модель вписала ссылку без поиска
+    st.add_source("zmz409_rk", 91, "текст")
+    assert _has_real_citation("Давление падает [1].", st)
+    assert not _has_real_citation("Давление падает [3].", st)

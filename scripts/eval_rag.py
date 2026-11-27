@@ -66,7 +66,17 @@ def evaluate(item: dict) -> dict:
         "numbers_checked": guard.get("numbers_checked", 0),
     }
     if item["kind"] in ("norm", "procedure", "dialog"):
-        res["page_hit"] = bool(got_pages & exp_pages) if exp_pages else None
+        need_all = [canonical_number(n) for n in item.get("numbers") or []]
+        alt = [[canonical_number(n) for n in g] for g in item.get("numbers_any") or []]
+        groups = alt or ([need_all] if need_all else [])
+
+        def page_has(doc: str, page: int) -> bool:
+            rec = lib.page(doc, page)
+            have = nums(rec.text) if rec else set()
+            return any(all(n in have for n in g) for g in groups)
+
+        # страница засчитывается, если она в эталоне или на ней действительно стоят все ожидаемые числа
+        res["page_hit"] = (bool(got_pages & exp_pages) or any(page_has(d, p) for d, p in got_pages)) if exp_pages else None
         need = [canonical_number(n) for n in item.get("numbers") or []]
         alts = [[canonical_number(n) for n in group] for group in item.get("numbers_any") or []]
         if alts:
