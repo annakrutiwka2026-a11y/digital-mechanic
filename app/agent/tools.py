@@ -139,8 +139,9 @@ def _get_diagnosis(args: dict, st: RunState) -> dict:
     if verdict.get("flags"):
         out["warnings"] = [f["text"] for f in verdict["flags"]]
     if verdict["status"] == "anomaly":
-        out["context"] = (f"Чтобы объяснить отклонение «{verdict['anomaly_title']}», нужны признаки, причины, порядок "
-                          f"проверки и нормативы из руководства на {st.engine}.")
+        out["next_step"] = (f"Объяснение отклонения «{verdict['anomaly_title']}» строится только по руководству на "
+                            f"{st.engine}: найди инструментом search_manual признаки и причины, затем порядок проверки "
+                            f"и нормативы — запросы сформулируй сам, терминами руководства.")
     elif verdict["status"] == "check_failed":
         out["context"] = "Запись непригодна: выводов о двигателе нет, нужна повторная запись."
     else:

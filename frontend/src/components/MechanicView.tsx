@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, chatStream, type AgentEvent } from "../api";
 import type { AgentTurn, Check, Draft, Guard, Source, TicketRecord, Trend, Turn, Vehicle, Verdict, ViewerTarget } from "../types";
 import { dateShort, plural, rub } from "../format";
-import { AnswerView, GuardLine } from "./AnswerView";
+import { AnswerView, GuardLine, SourcesLine } from "./AnswerView";
 import { Plate } from "./Plate";
 import { TicketForm } from "./TicketForm";
 import { VerdictPanel } from "./VerdictPanel";
@@ -252,6 +252,7 @@ function AgentMessage({ t, open, tickets, onTicketDone, onTicketCancel }: {
           {t.trace.length ? t.trace[t.trace.length - 1].text : "Агент работает"}</div>
       )}
       {t.text && <AnswerView text={t.text} sources={t.sources} open={open} />}
+      {!t.pending && t.text && <SourcesLine sources={t.sources} open={open} />}
       {!t.pending && <GuardLine guard={t.guard} />}
       {t.draft && !t.ticketResult && <TicketForm draft={t.draft} onDone={onTicketDone} onCancel={onTicketCancel} />}
       {t.ticketResult && (

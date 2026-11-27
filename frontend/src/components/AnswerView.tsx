@@ -76,6 +76,17 @@ export function AnswerView({ text, sources, open }: { text: string; sources: Sou
   return <div className="answer">{blocks}</div>;
 }
 
+/** Раздел «Источник» из рекомендуемого порядка ответа (F4): документы и страницы, на которые опирается ответ. */
+export function SourcesLine({ sources, open }: { sources: Source[]; open: Open }) {
+  if (!sources.length) return null;
+  return (
+    <div className="srcline">
+      <span className="srcline-h">Источники</span>
+      {sources.map((s) => chip(s, open, `src${s.n}`))}
+    </div>
+  );
+}
+
 export function GuardLine({ guard }: { guard?: Guard }) {
   if (!guard || guard.numbers_checked === 0) return null;
   const { numbers_checked: n, numbers_verified: v, removed } = guard;

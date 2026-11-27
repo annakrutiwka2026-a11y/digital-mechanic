@@ -106,7 +106,11 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
         messages.append(tool_result_message("button_diagnose", "get_diagnosis", result))
     try:
         for step in range(MAX_STEPS):
-            msg = llm.chat(messages, TOOL_SPECS, usage)
+            # После отклонения модель обязана обратиться к инструментам (обычно — к поиску по руководству),
+            # но какой инструмент и с каким запросом вызвать, решает сама.
+            must_act = (st.verdict is not None and st.verdict.get("status") == "anomaly"
+                        and not any(ev.get("type") == "search" for ev in st.events))
+            msg = llm.chat(messages, TOOL_SPECS, usage, tool_choice="required" if must_act else None)
             calls = msg.get("tool_calls") or []
             if not calls:
                 searched = any(ev.get("type") == "search" for ev in st.events)
