@@ -8,6 +8,7 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 
+from app import state
 from app.config import settings
 
 URGENCY = ("low", "medium", "high")
@@ -79,9 +80,21 @@ class TicketStore:
             c.execute("insert into tickets values (?,?,?,?,?,?,?)",
                       (rec["ticket_id"], rec["vehicle_id"], rec["session_id"], rec["anomaly_type"],
                        rec["urgency"], rec["created_at"], json.dumps(ticket, ensure_ascii=False)))
+        if state.enabled():
+            try:
+                state.put(state.ticket_key(rec["vehicle_id"], rec["ticket_id"]),
+                          {**rec, "conclusion": ticket.get("conclusion")})
+            except Exception:  # noqa: BLE001 — заявка уже принята ТОиР; потеря копии в журнале не должна ронять ответ
+                pass
         return rec
 
     def for_vehicle(self, vehicle_id: str) -> list[dict]:
+        if state.enabled():
+            try:
+                recs = state.read_many(state.list_keys(f"tickets/{vehicle_id}/", 100))
+                return sorted(recs, key=lambda r: r.get("created_at", ""))
+            except Exception:  # noqa: BLE001
+                pass
         with self.lock, self._conn() as c:
             rows = c.execute("select ticket_id, vehicle_id, session_id, anomaly_type, urgency, created_at, payload "
                              "from tickets where vehicle_id=? order by created_at", (vehicle_id,)).fetchall()
@@ -94,6 +107,13 @@ class TicketStore:
 
     def log(self, rec: dict) -> None:
         """Журнал действий агента: запрос, вызванные инструменты, страницы-источники, проверка цифр, расход."""
+        if state.enabled():
+            try:
+                at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+                state.put(state.journal_key(), {**rec, "at": at})
+                return
+            except Exception:  # noqa: BLE001
+                pass
         with self.lock, self._conn() as c:
             c.execute("insert into journal values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
                 datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"), rec.get("vehicle_id"),
@@ -104,6 +124,16 @@ class TicketStore:
                 rec.get("cost_rub", 0.0), rec.get("seconds", 0.0), rec.get("ticket_id")))
 
     def journal(self, limit: int = 50) -> list[dict]:
+        if state.enabled():
+            try:
+                recs = state.read_many(state.list_keys("journal/", limit))
+                keys = ("at", "vehicle_id", "session_id", "kind", "message", "tools", "sources", "numbers_checked",
+                        "numbers_verified", "removed", "tokens", "cost_rub", "seconds", "ticket_id")
+                return [{k: r.get(k, [] if k in ("tools", "sources") else 0 if k in (
+                    "numbers_checked", "numbers_verified", "removed", "tokens", "cost_rub", "seconds") else None)
+                    for k in keys} for r in recs]
+            except Exception:  # noqa: BLE001
+                pass
         with self.lock, self._conn() as c:
             rows = c.execute("select at, vehicle_id, session_id, kind, message, tools, sources, numbers_checked, "
                              "numbers_verified, removed, tokens, cost_rub, seconds, ticket_id from journal "

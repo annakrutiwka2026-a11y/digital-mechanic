@@ -27,6 +27,24 @@ PRICES = {
 }
 CONTAINER = {"vcpu": 1.0, "gb": 2.0}
 EMBED_TOKENS_PER_SEARCH = 40       # запрос поиска — одна фраза
+WORST = {"steps": 9, "tokens_in": 7000, "tokens_out": 400, "daily_tokens": 1_000_000}
+
+
+def thousands(v: int) -> str:
+    return f"{v:,}".replace(",", "\u00a0")
+
+
+def daily_cap(k: dict) -> float:
+    c1 = k["Результат проверки с отклонением (С1)"]
+    share_in = c1["tokens_in"] / (c1["tokens_in"] + c1["tokens_out"])
+    per_1k = share_in * PRICES["llm_in"] + (1 - share_in) * PRICES["llm_out"]
+    return WORST["daily_tokens"] / 1000 * per_1k
+
+
+def worst_cost() -> float:
+    return WORST["steps"] * (WORST["tokens_in"] / 1000 * PRICES["llm_in"] + WORST["tokens_out"] / 1000 * PRICES["llm_out"])
+
+
 FLEET = {"vehicles": 50, "checks_per_vehicle_month": 4, "questions_per_check": 2, "tickets_share": 0.35}
 
 
@@ -84,7 +102,7 @@ def fmt(v: float, digits: int = 2) -> str:
 
 
 def write_md(k: dict, m: dict) -> str:
-    rub = fmt
+    rub = fmt  # noqa: F841
     lines = [
         "# Стоимость эксплуатации «Цифрового механика»",
         "",
@@ -119,6 +137,17 @@ def write_md(k: dict, m: dict) -> str:
         "",
         f"Итого за месяц: **{rub(m['total'])} ₽** (модель, поиск и вычисления контейнера). "
         f"На одну машину: {rub(m['total'] / FLEET['vehicles'])} ₽ в месяц.",
+        "",
+        "## Худший случай и предел расходов",
+        "",
+        f"Агент делает не больше {WORST['steps']} вызовов модели на запрос (шесть шагов с инструментами, итоговый ответ, обязательный поиск и проверочный пересказ). "
+        f"Даже если каждый вызов несёт {thousands(WORST['tokens_in'])} входящих и {WORST['tokens_out']} исходящих "
+        f"токенов, запрос стоит не больше {rub(worst_cost())} ₽. На стенде суточный предел — "
+        f"{thousands(WORST['daily_tokens'])} токенов: при доле входящих и исходящих токенов, как в сценарии С1, "
+        f"это не больше {rub(daily_cap(k))} ₽ в сутки даже при наплыве запросов.",
+        "",
+        "В закрытом контуре модель заменяется локальной (vLLM, Ollama): токены не оплачиваются, затраты — сервер "
+        "с GPU заказчика; код агента не меняется.",
         "",
         "Постоянные статьи: хранение образа контейнера в Container Registry (около 0,2 ГБ, тариф по прайс-листу "
         "Yandex Cloud за ГБ в месяц) и таймер прогрева стенда (43 200 вызовов в месяц, в бесплатном объёме).",

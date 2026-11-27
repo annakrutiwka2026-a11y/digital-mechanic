@@ -348,9 +348,9 @@ def _clean_observations(text: str, st: RunState, vehicle: dict) -> str:
             section = h.group(1).strip().lower()
         ids = re.findall(r"S-\d{4}", line)
         if ids:
-            wrong = [i for i in ids if i not in status
-                     or (re.search(r"отклон|аналогич|повтор|неисправ", line, re.I) and status[i] != "anomaly"
-                         and i != st.session_id)]
+            wrong = [i for i in ids if i != st.session_id and (
+                i not in status
+                or (re.search(r"отклон|аналогич|повтор|неисправ", line, re.I) and status[i] != "anomaly"))]
             if wrong:
                 memory = _memory_line(st, vehicle)
                 if memory:
