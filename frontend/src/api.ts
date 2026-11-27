@@ -30,6 +30,9 @@ export const api = {
     fetch(`/api/diagnosis/${encodeURIComponent(vid)}/${encodeURIComponent(sid)}`).then((r) =>
       json<{ verdict: import("./types").Verdict; trend: Trend; history: Check[]; tickets: TicketRecord[] }>(r),
     ),
+  plate: (image: Blob) =>
+    fetch("/api/plate", { method: "POST", headers: { "Content-Type": image.type || "image/jpeg" }, body: image })
+      .then((r) => json<{ recognized: string[]; matches: { vehicle_id: string; recognized: string; exact: boolean; model?: string; engine_model?: string }[] }>(r)),
   journal: () => fetch("/api/journal?limit=30").then((r) => json<{ entries: JournalEntry[] }>(r)),
   submitTicket: (t: Omit<Draft, "checks" | "source_ids" | "duplicate_of">) =>
     fetch("/api/tickets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(t) })

@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import clients
+from app import plate as plate_ocr
 from app.agent import loop
 from app.agent.llm import budget
 from app.agent.tools import fleet_overview
@@ -230,6 +231,20 @@ def page_info(doc_id: str, page: int, terms: str = ""):
     boxes = lib.find_boxes(doc_id, page, term_list) if lib.pdf_path(doc_id).is_file() else []
     return {"doc_id": doc_id, "designation": m.designation, "title": m.title, "pdf_page": page,
             "pages": lib.page_count.get(doc_id), "boxes": boxes, "text": rec.text[:6000]}
+
+
+@app.post("/api/plate")
+async def plate(request: Request):
+    """Фото госномера → распознанный номер и ТС парка (шаг 1 описания процессов). Механик подтверждает выбор."""
+    _rate_limit(request, limit=20)
+    data = await request.body()
+    if not data or len(data) > 6_000_000:
+        raise HTTPException(413, "Нужно фото до 6 МБ")
+    try:
+        plates = plate_ocr.recognize(data, request.headers.get("content-type", "image/jpeg"))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Распознавание недоступно: {type(e).__name__}") from e
+    return {"recognized": plates, "matches": plate_ocr.match(plates)}
 
 
 @app.get("/api/journal")

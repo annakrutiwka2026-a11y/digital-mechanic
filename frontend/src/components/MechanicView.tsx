@@ -277,10 +277,22 @@ function AgentMessage({ t, open, tickets, onTicketDone, onTicketCancel }: {
   );
 }
 
+async function shrink(file: File): Promise<Blob> {
+  // фото с телефона уменьшается до 1600 px по длинной стороне: быстрее отправка, номер читается так же
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob((b) => res(b ?? file), "image/jpeg", 0.85));
+}
+
 function VehicleSheet({ vehicles, current, onPick, onClose }: {
   vehicles: Vehicle[]; current: string; onPick: (v: string) => void; onClose: () => void;
 }) {
   const [q, setQ] = useState("");
+  const [ocr, setOcr] = useState<{ state: "busy" | "done" | "error"; text: string; match?: string } | null>(null);
   const norm = (s: string) => s.toLowerCase().replace(/[\s·-]/g, "");
   const list = vehicles.filter((v) => !q || norm(`${v.vehicle_id}${v.garage_no}${v.model}${v.make}${v.engine_model}`).includes(norm(q)));
   useEffect(() => {
@@ -288,13 +300,45 @@ function VehicleSheet({ vehicles, current, onPick, onClose }: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  async function onPhoto(file?: File) {
+    if (!file) return;
+    setOcr({ state: "busy", text: "Распознавание номера" });
+    try {
+      const r = await api.plate(await shrink(file));
+      const m = r.matches[0];
+      if (m) setOcr({ state: "done", text: m.exact ? "Номер распознан" : `Распознано ${m.recognized}, ближайший номер в парке`, match: m.vehicle_id });
+      else setOcr({ state: "error", text: r.recognized.length ? `Номера ${r.recognized.join(", ")} нет в парке` : "Номер не распознан, снимите табличку ближе" });
+    } catch (e) {
+      setOcr({ state: "error", text: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  const matched = ocr?.match ? vehicles.find((v) => v.vehicle_id === ocr.match) : undefined;
   return (
     <div className="sheet-wrap" onClick={onClose}>
       <div className="sheet-panel" role="dialog" aria-modal="true" aria-label="Транспортные средства" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Номер, гаражный номер, модель" aria-label="Поиск ТС" />
+          <label className="cam" aria-label="Фото госномера" title="Фото госномера">
+            <input type="file" accept="image/*" capture="environment" onChange={(e) => void onPhoto(e.target.files?.[0])} />
+            <span className="cam-ico" aria-hidden="true" />
+          </label>
           <button type="button" className="x" onClick={onClose} aria-label="Закрыть" />
         </div>
+        {ocr && (
+          <div className={`ocr ${ocr.state}`}>
+            {ocr.state === "busy" && <span className="dots" aria-hidden="true"><i /><i /><i /></span>}
+            <span>{ocr.text}</span>
+            {matched && (
+              <button type="button" className="ocr-pick" onClick={() => onPick(matched.vehicle_id)}>
+                <Plate id={matched.vehicle_id} size="s" />
+                <span>{matched.model || matched.make} · {matched.engine_model}</span>
+                <b>Выбрать</b>
+              </button>
+            )}
+          </div>
+        )}
         <ul className="vlist">
           {list.map((v) => (
             <li key={v.vehicle_id}>
