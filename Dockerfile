@@ -15,24 +15,8 @@ RUN useradd -r -u 10001 app
 WORKDIR /srv
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-# Руководства для показа страниц (поиск идёт по индексу). Части по 6 МБ — отдельные слои,
-# склеиваются при запуске контейнера (deploy/start.sh).
-COPY ["data/manuals_parts/yamz-536_re_2016.pdf.part00", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_re_2016.pdf.part01", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_rk_2013.pdf.part00", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_rk_2013.pdf.part01", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_rk_2013.pdf.part02", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_rk_2013.pdf.part03", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_rk_2013.pdf.part04", "data/manuals_parts/"]
-COPY ["data/manuals_parts/yamz-536_rk_2013.pdf.part05", "data/manuals_parts/"]
-COPY ["data/manuals_parts/zmz-40904-40905_rk_2025.pdf.part00", "data/manuals_parts/"]
-COPY ["data/manuals_parts/zmz-40904-40905_rk_2025.pdf.part01", "data/manuals_parts/"]
-COPY ["data/manuals_parts/zmz-5234_rk_2025.pdf.part00", "data/manuals_parts/"]
-COPY ["data/manuals_parts/ЯМЗ_236_руководство по РЕМОНТУ.pdf.part00", "data/manuals_parts/"]
-COPY ["data/manuals_parts/ЯМЗ_236_руководство по РЕМОНТУ.pdf.part01", "data/manuals_parts/"]
-COPY ["data/manuals_parts/ЯМЗ_236_руководство по РЕМОНТУ.pdf.part02", "data/manuals_parts/"]
-COPY ["data/manuals_parts/ЯМЗ_236_руководство по эксплуатации.pdf.part00", "data/manuals_parts/"]
-COPY data/manuals_parts/MANIFEST.tsv data/manuals_parts/
+# Руководства для показа страниц PDF (поиск работает по индексу и без них): python -m scripts.fetch_manuals
+COPY data/manuals/ data/manuals/
 COPY data/index/pages.jsonl.gz data/index/embeddings.npy data/index/embeddings_keys.json data/index/
 COPY data/fleet/ data/fleet/
 COPY mocks/ mocks/

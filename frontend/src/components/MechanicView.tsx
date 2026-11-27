@@ -31,9 +31,12 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
   const [picker, setPicker] = useState(false);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
+  const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!vehicle) return;
+    abort.current?.abort();
+    setBusy(false);
     setSessionId(vehicle.last_session_id ?? "");
     try {
       const saved = localStorage.getItem(key(vehicle.vehicle_id));
@@ -84,16 +87,22 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
     setTurns((prev) => [...prev, { role: "user", text: shown ?? message }, { role: "assistant", text: "", sources: [], trace: [], pending: true }]);
     setBusy(true);
     setInput("");
+    const ctrl = new AbortController();
+    abort.current = ctrl;
     try {
       await chatStream(
         { vehicle_id: vehicle.vehicle_id, session_id: sessionId, message, history, mode: "mechanic", sources: knownSources, action },
-        onEvent,
+        (e) => { if (!ctrl.signal.aborted) onEvent(e); },
+        ctrl.signal,
       );
     } catch (err) {
-      patchLast((t) => ({ ...t, text: t.text || `Сервис недоступен: ${err instanceof Error ? err.message : String(err)}` }));
+      if (!ctrl.signal.aborted)
+        patchLast((t) => ({ ...t, text: t.text || `Сервис недоступен: ${err instanceof Error ? err.message : String(err)}` }));
     } finally {
-      setBusy(false);
-      patchLast((t) => ({ ...t, pending: false }));
+      if (!ctrl.signal.aborted) {
+        setBusy(false);
+        patchLast((t) => ({ ...t, pending: false }));
+      }
     }
   }
 
