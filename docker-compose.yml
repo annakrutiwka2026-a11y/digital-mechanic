@@ -1,0 +1,9 @@
+# Запуск за 5 минут: docker compose up --build, затем http://localhost:8080
+services:
+  mechanic:
+    build: .
+    ports: ["8080:8080"]
+    env_file: [.env]
+    environment:
+      MOCK_ML_URL: http://127.0.0.1:8001
+      MOCK_TOIR_URL: http://127.0.0.1:8002

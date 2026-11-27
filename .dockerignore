@@ -1,0 +1,9 @@
+.venv
+.git
+var
+**/__pycache__
+frontend/node_modules
+frontend/dist
+data/index/embeddings_cache.npz
+.env
+eval/results.json

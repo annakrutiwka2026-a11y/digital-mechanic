@@ -40,6 +40,7 @@ class Settings:
     mock_toir_url: str
     llm_base_url: str
     llm_api_key: str
+    llm_auth: str
     llm_model: str
     llm_folder_id: str
     embed_url: str
@@ -59,7 +60,7 @@ class Settings:
 
     @property
     def llm_configured(self) -> bool:
-        return bool(self.llm_api_key and self.llm_model)
+        return bool(self.llm_model) and (bool(self.llm_api_key) or self.llm_auth == "metadata")
 
 
 def load_settings() -> Settings:
@@ -70,6 +71,7 @@ def load_settings() -> Settings:
         mock_toir_url=_get("MOCK_TOIR_URL", "http://127.0.0.1:8002").rstrip("/"),
         llm_base_url=_get("LLM_BASE_URL", "https://llm.api.cloud.yandex.net/v1").rstrip("/"),
         llm_api_key=_get("LLM_API_KEY"),
+        llm_auth=_get("LLM_AUTH", "key").lower(),
         llm_model=model,
         llm_folder_id=folder,
         embed_url=_get("EMBED_URL", "https://llm.api.cloud.yandex.net/foundationModels/v1/textEmbedding"),

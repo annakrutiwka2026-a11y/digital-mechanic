@@ -135,6 +135,9 @@ _TECH = re.compile(r"момент|затяжк|зазор|давлени|нор�
                    r"масса|объ[её]м|частот|мощност|момен", re.IGNORECASE)
 
 
+_REFUSAL = re.compile(r"(сведений\s+(по\s+\S+\s+)?нет|нет\s+сведений|не\s+найден|подтверждённых сведений)", re.IGNORECASE)
+
+
 def _needs_manual(message: str, answer: str) -> bool:
     """Технический вопрос, на который модель ответила без поиска по руководству."""
     low = message.lower()
@@ -148,6 +151,11 @@ def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
     g = check_answer(text, {n: (s.doc_id, s.page) for n, s in st.sources.items()}, lib, st.allowed_docs,
                      _masks(st, vehicle), _ml_numbers(st, vehicle))
     out_text = _auto_cite(g.text, st)
+    if not out_text.strip():
+        out_text = (f"В руководствах на {st.engine} подтверждённых сведений по этому вопросу нет. "
+                    f"Ответ строится только по документации двигателя выбранного ТС.")
+    if _REFUSAL.search(out_text) and len(out_text) < 320:
+        out_text = re.sub(r"\s*\[\d{1,2}\]", "", out_text)
     order = []
     for m in re.finditer(r"\[(\d{1,2})\]", out_text):
         n = int(m.group(1))

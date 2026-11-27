@@ -7,6 +7,7 @@ from functools import lru_cache
 import httpx
 import numpy as np
 
+from app.agent.auth import auth_headers
 from app.config import settings
 
 _client: httpx.Client | None = None
@@ -21,18 +22,10 @@ def _http() -> httpx.Client:
         return _client
 
 
-def _headers() -> dict[str, str]:
-    return {
-        "Authorization": f"Api-Key {settings.llm_api_key}",
-        "x-folder-id": settings.llm_folder_id,
-        "Content-Type": "application/json",
-    }
-
-
 def embed_text(text: str, model_uri: str) -> np.ndarray | None:
-    if not (settings.llm_api_key and model_uri):
+    if not (settings.llm_configured and model_uri):
         return None
-    r = _http().post(settings.embed_url, headers=_headers(), json={"modelUri": model_uri, "text": text[:6000]})
+    r = _http().post(settings.embed_url, headers=auth_headers(), json={"modelUri": model_uri, "text": text[:6000]})
     r.raise_for_status()
     vec = np.asarray(r.json()["embedding"], dtype=np.float32)
     n = float(np.linalg.norm(vec)) or 1.0

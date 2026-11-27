@@ -10,6 +10,7 @@ from datetime import date
 
 import httpx
 
+from app.agent.auth import auth_headers
 from app.config import settings
 
 
@@ -84,11 +85,10 @@ def chat(messages: list[dict], tools: list[dict] | None, usage: Usage, temperatu
         body["tools"] = tools
         if tool_choice:
             body["tool_choice"] = tool_choice
-    headers = {"Authorization": f"Api-Key {settings.llm_api_key}", "Content-Type": "application/json"}
-    if settings.llm_folder_id:
-        headers["x-folder-id"] = settings.llm_folder_id
-    if not settings.llm_base_url.startswith("https://llm.api.cloud.yandex.net"):
-        headers["Authorization"] = f"Bearer {settings.llm_api_key}"
+    try:
+        headers = auth_headers()
+    except httpx.HTTPError as e:
+        raise LLMError(f"нет IAM-токена сервисного аккаунта: {type(e).__name__}") from e
     last_err = None
     for attempt in range(3):
         t0 = time.time()

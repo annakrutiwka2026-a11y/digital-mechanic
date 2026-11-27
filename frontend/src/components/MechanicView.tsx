@@ -1,22 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, chatStream, type AgentEvent } from "../api";
 import type { AgentTurn, Check, Draft, Guard, Source, TicketRecord, Trend, Turn, Vehicle, Verdict, ViewerTarget } from "../types";
-import { STATUS_LABEL, date, plural, rub, vehicleTitle } from "../format";
-import { AnswerView, GuardLine, SourcesList } from "./AnswerView";
+import { dateShort, plural, rub } from "../format";
+import { AnswerView, GuardLine } from "./AnswerView";
+import { Plate } from "./Plate";
 import { TicketForm } from "./TicketForm";
 import { VerdictPanel } from "./VerdictPanel";
 
 const TOOL_LABEL: Record<string, string> = {
-  get_diagnosis: "Запрос результата в ML-сервис",
+  get_diagnosis: "ML-сервис: результат проверки",
   search_manual: "Поиск в руководстве",
-  get_vehicle_history: "История проверок ТС",
+  get_vehicle_history: "История ТС",
   prepare_ticket: "Черновик заявки",
   get_fleet_overview: "Сводка по парку",
 };
 
-function storageKey(v: string) {
-  return `dm.chat.v1.${v}`;
-}
+const key = (v: string) => `dm.chat.v2.${v}`;
 
 export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: {
   vehicles: Vehicle[];
@@ -29,25 +28,25 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
-  const [card, setCard] = useState<{ history: Check[]; trend: Trend; tickets: TicketRecord[] } | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
-  const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!vehicle) return;
     setSessionId(vehicle.last_session_id ?? "");
     try {
-      const saved = localStorage.getItem(storageKey(vehicle.vehicle_id));
+      const saved = localStorage.getItem(key(vehicle.vehicle_id));
       setTurns(saved ? (JSON.parse(saved) as Turn[]).filter((t) => !(t as AgentTurn).pending) : []);
     } catch {
       setTurns([]);
     }
-    api.vehicle(vehicle.vehicle_id).then((r) => setCard({ history: r.history, trend: r.trend, tickets: r.tickets })).catch(() => setCard(null));
+    api.vehicle(vehicle.vehicle_id).then((r) => setTickets(r.tickets)).catch(() => setTickets([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicle?.vehicle_id]);
 
   useEffect(() => {
-    if (vehicle) localStorage.setItem(storageKey(vehicle.vehicle_id), JSON.stringify(turns.slice(-30)));
+    if (vehicle) localStorage.setItem(key(vehicle.vehicle_id), JSON.stringify(turns.slice(-30)));
   }, [turns, vehicle]);
 
   useEffect(() => {
@@ -79,21 +78,19 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
     });
   }
 
-  async function send(message: string) {
+  async function send(message: string, shown?: string) {
     if (!vehicle || busy || !message.trim()) return;
     const history = turns.slice(-10).map((t) => ({ role: t.role, content: t.text }));
-    setTurns((prev) => [...prev, { role: "user", text: message }, { role: "assistant", text: "", sources: [], trace: [], pending: true }]);
+    setTurns((prev) => [...prev, { role: "user", text: shown ?? message }, { role: "assistant", text: "", sources: [], trace: [], pending: true }]);
     setBusy(true);
     setInput("");
-    abort.current = new AbortController();
     try {
       await chatStream(
         { vehicle_id: vehicle.vehicle_id, session_id: sessionId, message, history, mode: "mechanic", sources: knownSources },
-        (e: AgentEvent) => onEvent(e),
-        abort.current.signal,
+        onEvent,
       );
     } catch (err) {
-      patchLast((t) => ({ ...t, pending: false, text: t.text || `Ошибка: ${err instanceof Error ? err.message : String(err)}` }));
+      patchLast((t) => ({ ...t, text: t.text || `Сервис недоступен: ${err instanceof Error ? err.message : String(err)}` }));
     } finally {
       setBusy(false);
       patchLast((t) => ({ ...t, pending: false }));
@@ -106,8 +103,8 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
         patchLast((t) => ({ ...t, trace: [...t.trace, { kind: "tool", text: TOOL_LABEL[e.name as string] ?? String(e.name) }] }));
         break;
       case "search": {
-        const pages = (e.pages as { document: string; pdf_page: number }[]).map((p) => `стр. ${p.pdf_page}`).join(", ");
-        patchLast((t) => ({ ...t, trace: [...t.trace, { kind: "search", text: `«${e.query}»: ${pages}` }] }));
+        const pages = (e.pages as { pdf_page: number }[]).map((p) => p.pdf_page).join(", ");
+        patchLast((t) => ({ ...t, trace: [...t.trace, { kind: "search", text: `«${e.query}» → с. ${pages}` }] }));
         break;
       }
       case "verdict":
@@ -132,149 +129,163 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
         patchLast((t) => ({ ...t, usage: e.usage as AgentTurn["usage"], seconds: e.seconds as number }));
         break;
       case "error":
-        patchLast((t) => ({ ...t, text: `Ошибка: ${String(e.text)}` }));
+        patchLast((t) => ({ ...t, text: String(e.text) }));
         break;
     }
   }
 
-  function open(s: Source) {
-    openViewer({ doc_id: s.doc_id, page: s.pdf_page, terms: s.terms, designation: s.designation });
-  }
+  const open = (s: Source) => openViewer({ doc_id: s.doc_id, page: s.pdf_page, terms: s.terms, designation: s.designation });
 
   function onTicketDone(idx: number, r: { ticket_id: string; payload: unknown }) {
     setTurns((prev) => prev.map((t, i) => (i === idx ? { ...(t as AgentTurn), ticketResult: r } : t)));
-    if (vehicle) api.vehicle(vehicle.vehicle_id).then((x) => setCard({ history: x.history, trend: x.trend, tickets: x.tickets })).catch(() => undefined);
+    if (vehicle) api.vehicle(vehicle.vehicle_id).then((x) => setTickets(x.tickets)).catch(() => undefined);
   }
 
   function onTicketCancel(idx: number) {
-    setTurns((prev) => prev.map((t, i) => (i === idx ? { ...(t as AgentTurn), draft: undefined, text: (t as AgentTurn).text + "\nЗаявка не отправлена." } : t)));
+    setTurns((prev) => prev.map((t, i) => (i === idx ? { ...(t as AgentTurn), draft: undefined } : t)));
   }
 
   if (!vehicle) return null;
-  const session = vehicle.sessions.find((s) => s.session_id === sessionId);
-  const groups = [...new Set(vehicles.map((v) => v.engine_model))];
+  const checks = [...vehicle.sessions].reverse().slice(0, 5);
 
   return (
-    <div className="mechanic">
-      <section className="pick">
-        <div className="field">
-          <label htmlFor="veh">Транспортное средство</label>
-          <select id="veh" value={vehicle.vehicle_id} onChange={(e) => setVehicleId(e.target.value)}>
-            {groups.map((g) => (
-              <optgroup key={g} label={g}>
-                {vehicles.filter((v) => v.engine_model === g).map((v) => (
-                  <option key={v.vehicle_id} value={v.vehicle_id}>{v.vehicle_id} · {vehicleTitle(v)}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+    <div className="mech">
+      <section className="car">
+        <button type="button" className="car-pick" onClick={() => setPicker(true)} aria-label="Выбрать транспортное средство">
+          <Plate id={vehicle.vehicle_id} size="l" />
+          <span className="car-meta">
+            <span>{vehicle.model || vehicle.make}</span>
+            <span className="car-engine">{vehicle.engine_model}</span>
+          </span>
+          <span className="chev" aria-hidden="true" />
+        </button>
+        <div className="checks" role="radiogroup" aria-label="Проверка">
+          {checks.map((s) => (
+            <button key={s.session_id} type="button" role="radio" aria-checked={s.session_id === sessionId}
+              className={`check ${s.status}${s.session_id === sessionId ? " on" : ""}`} onClick={() => setSessionId(s.session_id)}>
+              <span className="check-date">{dateShort(s.checked_at)}</span>
+              <span className="check-id">{s.session_id}</span>
+            </button>
+          ))}
         </div>
-        <div className="field">
-          <label htmlFor="ses">Проверка</label>
-          <select id="ses" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-            {[...vehicle.sessions].reverse().map((s) => (
-              <option key={s.session_id} value={s.session_id}>{s.session_id} · {date(s.checked_at)}</option>
-            ))}
-          </select>
-        </div>
-        <p className="vehicle-line">
-          {vehicle.make}{vehicle.model ? ` ${vehicle.model}` : ""} · двигатель <strong>{vehicle.engine_model}</strong>
-          {session ? ` · проверка от ${date(session.checked_at)}` : ""}
-        </p>
-        <button type="button" className="primary wide" disabled={busy || !sessionId}
-          onClick={() => void send(`Получить результат диагностики: проверка ${sessionId}`)}>
-          Получить результат диагностики
+        <button type="button" className="go" disabled={busy || !sessionId}
+          onClick={() => void send(`Получить результат диагностики: проверка ${sessionId}`, "Результат диагностики")}>
+          Получить результат
         </button>
       </section>
 
-      <section className="chat" aria-label="Диалог с агентом">
-        {turns.length === 0 && (
-          <p className="empty">Результат проверки и ответы по руководству {vehicle.engine_model} появятся здесь.</p>
-        )}
+      <section className="feed" aria-label="Диалог с агентом">
         {turns.map((t, i) =>
           t.role === "user" ? (
-            <div key={i} className="msg user"><p>{t.text}</p></div>
+            <div key={i} className="q">{t.text}</div>
           ) : (
-            <AgentMessage key={i} t={t as AgentTurn} open={open}
-              onTicketDone={(r) => onTicketDone(i, r)} onTicketCancel={() => onTicketCancel(i)}
-              card={card} />
+            <AgentMessage key={i} t={t as AgentTurn} open={open} tickets={tickets}
+              onTicketDone={(r) => onTicketDone(i, r)} onTicketCancel={() => onTicketCancel(i)} />
           ),
         )}
         <div ref={bottom} />
       </section>
 
-      <div className="composer">
+      <div className="dock">
         {lastVerdict && !busy && (
-          <div className="quick">
+          <div className="dock-quick">
             {lastVerdict.status === "anomaly" && (
               <>
-                <button type="button" onClick={() => void send("Создать заявку на дефектовку")}>Заявка на дефектовку</button>
+                <button type="button" onClick={() => void send("Создать заявку на дефектовку")}>Заявка</button>
                 <button type="button" onClick={() => void send("Можно ли своим ходом перегнать машину на базу?")}>Перегон своим ходом</button>
-                <button type="button" onClick={() => void send("Какой порядок проверки и какие нормативы по руководству?")}>Порядок проверки</button>
+                <button type="button" onClick={() => void send("Какие проверки и нормативы по руководству?")}>Нормативы</button>
               </>
             )}
             {lastVerdict.status === "check_failed" && (
               <button type="button" onClick={() => void send("Как правильно повторить запись?")}>Повторная запись</button>
             )}
-            {lastVerdict.status === "normal" && (
-              <button type="button" onClick={() => void send("Покажи историю проверок этого ТС")}>История проверок</button>
-            )}
           </div>
         )}
         <form onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-          <label htmlFor="q" className="sr">Вопрос агенту</label>
-          <input id="q" value={input} onChange={(e) => setInput(e.target.value)} autoComplete="off"
-            placeholder={`Вопрос по ${vehicle.engine_model}`} disabled={busy} />
-          <button type="submit" className="primary" disabled={busy || !input.trim()}>Отправить</button>
+          <input aria-label="Вопрос агенту" value={input} onChange={(e) => setInput(e.target.value)} autoComplete="off"
+            placeholder="Вопрос по двигателю" disabled={busy} enterKeyHint="send" />
+          <button type="submit" className="send" disabled={busy || !input.trim()} aria-label="Отправить" />
         </form>
       </div>
+
+      {picker && (
+        <VehicleSheet vehicles={vehicles} current={vehicle.vehicle_id}
+          onPick={(v) => { setVehicleId(v); setPicker(false); }} onClose={() => setPicker(false)} />
+      )}
     </div>
   );
 }
 
-function AgentMessage({ t, open, onTicketDone, onTicketCancel, card }: {
+function AgentMessage({ t, open, tickets, onTicketDone, onTicketCancel }: {
   t: AgentTurn;
   open: (s: Source) => void;
+  tickets: TicketRecord[];
   onTicketDone: (r: { ticket_id: string; payload: unknown }) => void;
   onTicketCancel: () => void;
-  card: { history: Check[]; trend: Trend; tickets: TicketRecord[] } | null;
 }) {
   return (
-    <div className="msg agent">
-      {t.verdict && <VerdictPanel v={t.verdict} history={t.history} trend={t.trend} tickets={card?.tickets ?? t.tickets} />}
-      {t.notice && <div className="flag applicability">{t.notice}</div>}
+    <article className="a">
+      {t.verdict && <VerdictPanel v={t.verdict} history={t.history} trend={t.trend} tickets={tickets.length ? tickets : t.tickets} />}
+      {t.notice && <div className="v-flag applicability">{t.notice}</div>}
       {t.pending && (
-        <div className="progress">
-          <span className="spinner" aria-hidden="true" />
-          {t.trace.length ? t.trace[t.trace.length - 1].text : "Агент обрабатывает запрос"}
-        </div>
+        <div className="working"><span className="dots" aria-hidden="true"><i /><i /><i /></span>
+          {t.trace.length ? t.trace[t.trace.length - 1].text : "Агент работает"}</div>
       )}
       {t.text && <AnswerView text={t.text} sources={t.sources} open={open} />}
-      {!t.pending && t.text && (
-        <>
-          <SourcesList sources={t.sources} open={open} />
-          <GuardLine guard={t.guard} />
-        </>
-      )}
+      {!t.pending && <GuardLine guard={t.guard} />}
       {t.draft && !t.ticketResult && <TicketForm draft={t.draft} onDone={onTicketDone} onCancel={onTicketCancel} />}
       {t.ticketResult && (
-        <div className="ticket-ok">
-          Заявка <strong>{t.ticketResult.ticket_id}</strong> зарегистрирована в ТОиР.
-          <details><summary>Переданные данные</summary><pre>{JSON.stringify(t.ticketResult.payload, null, 2)}</pre></details>
+        <div className="done">
+          <span className="done-id">{t.ticketResult.ticket_id}</span>
+          <span>Заявка зарегистрирована в ТОиР</span>
+          <details><summary>JSON</summary><pre>{JSON.stringify(t.ticketResult.payload, null, 2)}</pre></details>
         </div>
       )}
       {!t.pending && t.trace.length > 0 && (
         <details className="trace">
           <summary>
-            Ход работы агента: {t.trace.length} {plural(t.trace.length, "шаг", "шага", "шагов")}
+            {t.trace.length} {plural(t.trace.length, "шаг", "шага", "шагов")}
             {t.seconds ? ` · ${t.seconds.toFixed(1).replace(".", ",")} с` : ""}
-            {t.usage ? ` · ${t.usage.total_tokens.toLocaleString("ru-RU")} ${plural(t.usage.total_tokens, "токен", "токена", "токенов")} · ${rub(t.usage.cost_rub)}` : ""}
+            {t.usage ? ` · ${rub(t.usage.cost_rub)}` : ""}
           </summary>
           <ol>{t.trace.map((s, i) => <li key={i} className={s.kind}>{s.text}</li>)}</ol>
+          {t.usage && <p>{t.usage.total_tokens.toLocaleString("ru-RU")} {plural(t.usage.total_tokens, "токен", "токена", "токенов")} · {t.usage.llm_calls} {plural(t.usage.llm_calls, "вызов", "вызова", "вызовов")} модели</p>}
         </details>
       )}
-    </div>
+    </article>
   );
 }
 
-export { STATUS_LABEL };
+function VehicleSheet({ vehicles, current, onPick, onClose }: {
+  vehicles: Vehicle[]; current: string; onPick: (v: string) => void; onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const norm = (s: string) => s.toLowerCase().replace(/[\s·-]/g, "");
+  const list = vehicles.filter((v) => !q || norm(`${v.vehicle_id}${v.garage_no}${v.model}${v.make}${v.engine_model}`).includes(norm(q)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="sheet-wrap" onClick={onClose}>
+      <div className="sheet-panel" role="dialog" aria-modal="true" aria-label="Транспортные средства" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head">
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Номер, гаражный номер, модель" aria-label="Поиск ТС" />
+          <button type="button" className="x" onClick={onClose} aria-label="Закрыть" />
+        </div>
+        <ul className="vlist">
+          {list.map((v) => (
+            <li key={v.vehicle_id}>
+              <button type="button" className={v.vehicle_id === current ? "on" : ""} onClick={() => onPick(v.vehicle_id)}>
+                <Plate id={v.vehicle_id} size="s" />
+                <span className="vl-model">{v.model || v.make}<em>{v.garage_no}</em></span>
+                <span className="vl-engine">{v.engine_model}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
