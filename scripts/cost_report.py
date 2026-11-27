@@ -79,18 +79,25 @@ def month(k: dict[str, dict]) -> dict:
     return {"checks": checks, "share_anomaly": share_anomaly, "total": total}
 
 
+def fmt(v: float, digits: int = 2) -> str:
+    return f"{v:.{digits}f}".replace(".", ",")
+
+
 def write_md(k: dict, m: dict) -> str:
-    rub = lambda v: f"{v:.2f}".replace(".", ",")  # noqa: E731
+    rub = fmt
     lines = [
         "# Стоимость эксплуатации «Цифрового механика»",
         "",
         "Цены с НДС на 27.11.2026: Yandex AI Studio (Alice AI LLM Flash, синхронный режим: "
         f"{rub(PRICES['llm_in'])} ₽ за 1000 входящих и {rub(PRICES['llm_out'])} ₽ за 1000 исходящих токенов; "
-        f"векторизация {PRICES['embed']} ₽ за 1000 токенов) и Serverless Containers "
-        f"({PRICES['vcpu_hour']} ₽ за vCPU×час, {PRICES['gb_hour']} ₽ за ГБ×час, {PRICES['calls_million']} ₽ "
-        "за 1 млн вызовов; ежемесячно бесплатно 5 vCPU×час, 10 ГБ×час и 1 млн вызовов).",
-        "Токены и время — замеры на стенде агента: сценарии защиты (eval/scenarios.json) и контрольные вопросы "
-        "(eval/results.json). Контейнер: 1 vCPU, 2 ГБ. Расчёт ниже — без бесплатного объёма.",
+        f"векторизация {fmt(PRICES['embed'], 4)} ₽ за 1000 токенов) и Serverless Containers "
+        f"({rub(PRICES['vcpu_hour'])} ₽ за vCPU×час, {rub(PRICES['gb_hour'])} ₽ за ГБ×час, "
+        f"{rub(PRICES['calls_million'])} ₽ за 1 млн вызовов; ежемесячно бесплатно 5 vCPU×час, 10 ГБ×час "
+        "и 1 млн вызовов).",
+        "Токены — замеры прогона агента на заглушках заказчика: сценарии защиты (eval/scenarios.json) и "
+        "контрольные вопросы (eval/results.json). Время замерено с ноутбука вместе с задержками сети; на стенде "
+        "разбор проверки занимает около 4 с, поэтому стоимость контейнера здесь оценена сверху. Контейнер: "
+        "1 vCPU, 2 ГБ. Расчёт — без бесплатного объёма.",
         "",
         "## Стоимость одного запроса",
         "",
@@ -98,8 +105,9 @@ def write_md(k: dict, m: dict) -> str:
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for name, r in k.items():
-        lines.append(f"| {name} | {r['n']} | {r['tokens_in']:.0f} | {r['tokens_out']:.0f} | {rub(r['seconds'])} | "
-                     f"{r['llm']:.3f} | {r['embed']:.4f} | {r['cpu'] + r['mem'] + r['call']:.3f} | {r['total']:.3f} |")
+        lines.append(f"| {name} | {r['n']} | {r['tokens_in']:.0f} | {r['tokens_out']:.0f} | {fmt(r['seconds'], 1)} | "
+                     f"{fmt(r['llm'], 3)} | {fmt(r['embed'], 4)} | {fmt(r['cpu'] + r['mem'] + r['call'], 3)} | "
+                     f"{fmt(r['total'], 3)} |")
     lines += [
         "",
         "## Месяц работы парка",
