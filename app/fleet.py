@@ -106,7 +106,7 @@ def classify(last: dict, hist: list[dict]) -> dict:
     level = "норма"
     priority = 0.0
     if status == "check_failed":
-        level, reason, priority = "требует внимания", "сбой записи, нужна повторная проверка", 1.0
+        level, reason, priority = "требует внимания", "Сбой записи, нужна повторная проверка", 1.0
     elif status == "anomaly":
         f = pol.faults.get(last.get("anomaly_type") or "", {})
         conf = last.get("confidence") or 0
@@ -125,7 +125,7 @@ def classify(last: dict, hist: list[dict]) -> dict:
     if tr["direction"] in ("рост", "отклонение повторяется") and level != "карантин":
         if level == "норма":
             level = "требует внимания"
-            reason = "рост anomaly_score по последним проверкам"
+            reason = "Рост оценки отклонения по последним проверкам"
         priority += 0.5
     return {"level": level, "reason": reason, "priority": round(priority, 3), "trend": tr}
 

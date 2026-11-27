@@ -63,6 +63,10 @@ class TicketStore:
             c.execute("""create table if not exists tickets (
                 ticket_id text, vehicle_id text, session_id text, anomaly_type text, urgency text,
                 created_at text, payload text)""")
+            c.execute("""create table if not exists journal (
+                at text, vehicle_id text, session_id text, kind text, message text, tools text,
+                sources text, numbers_checked integer, numbers_verified integer, removed integer,
+                tokens integer, cost_rub real, seconds real, ticket_id text)""")
 
     def _conn(self):
         return sqlite3.connect(self.path, timeout=5)
@@ -86,6 +90,32 @@ class TicketStore:
             payload = json.loads(r[6])
             out.append({"ticket_id": r[0], "vehicle_id": r[1], "session_id": r[2], "anomaly_type": r[3],
                         "urgency": r[4], "created_at": r[5], "conclusion": payload.get("conclusion")})
+        return out
+
+    def log(self, rec: dict) -> None:
+        """Журнал действий агента: запрос, вызванные инструменты, страницы-источники, проверка цифр, расход."""
+        with self.lock, self._conn() as c:
+            c.execute("insert into journal values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"), rec.get("vehicle_id"),
+                rec.get("session_id"), rec.get("kind"), (rec.get("message") or "")[:300],
+                json.dumps(rec.get("tools") or [], ensure_ascii=False),
+                json.dumps(rec.get("sources") or [], ensure_ascii=False), rec.get("numbers_checked", 0),
+                rec.get("numbers_verified", 0), rec.get("removed", 0), rec.get("tokens", 0),
+                rec.get("cost_rub", 0.0), rec.get("seconds", 0.0), rec.get("ticket_id")))
+
+    def journal(self, limit: int = 50) -> list[dict]:
+        with self.lock, self._conn() as c:
+            rows = c.execute("select at, vehicle_id, session_id, kind, message, tools, sources, numbers_checked, "
+                             "numbers_verified, removed, tokens, cost_rub, seconds, ticket_id from journal "
+                             "order by at desc limit ?", (limit,)).fetchall()
+        keys = ("at", "vehicle_id", "session_id", "kind", "message", "tools", "sources", "numbers_checked",
+                "numbers_verified", "removed", "tokens", "cost_rub", "seconds", "ticket_id")
+        out = []
+        for r in rows:
+            d = dict(zip(keys, r))
+            d["tools"] = json.loads(d["tools"] or "[]")
+            d["sources"] = json.loads(d["sources"] or "[]")
+            out.append(d)
         return out
 
     def count(self) -> int:

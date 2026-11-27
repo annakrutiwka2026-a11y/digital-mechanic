@@ -140,6 +140,10 @@ export function MechanicView({ vehicles, vehicleId, setVehicleId, openViewer }: 
         break;
       case "answer":
         patchLast((t) => ({ ...t, text: String(e.text), sources: e.sources as Source[], guard: e.guard as Guard }));
+        for (const s of (e.sources as Source[]).slice(0, 4)) {
+          const img = new Image();
+          img.src = `/api/pages/${s.doc_id}/${s.pdf_page}.webp`;   // страница откроется без ожидания
+        }
         break;
       case "usage":
         patchLast((t) => ({ ...t, usage: e.usage as AgentTurn["usage"], seconds: e.seconds as number }));

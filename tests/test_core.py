@@ -221,3 +221,17 @@ def test_ml_numbers_only_from_current_check():
     nums = _ml_numbers(st, v)
     old = next(x for x in v["sessions"] if x["session_id"] == "S-0001")
     assert str(int(round(old["anomaly_score"] * 100))) not in nums or old["status"] == "anomaly"
+
+
+def test_operation_ban_needs_support_on_cited_page():
+    from app.agent.loop import _check_permission_claims
+    from app.agent.tools import RunState
+
+    v = FLEET.get("M199CH98")
+    st = RunState(vehicle_id="M199CH98", session_id="S-0190", engine="ЗМЗ-40904.10")
+    st.add_source("zmz409_rk", 91, "")    # на с. 91 запрет есть: эксплуатация с горящей лампой не допускается
+    st.add_source("zmz409_rk", 230, "")   # таблица моментов затяжки — запрета нет
+    ok = _check_permission_claims("Нет, эксплуатация не допускается [1].", st, v)
+    assert ok == "Нет, эксплуатация не допускается [1]."
+    bad = _check_permission_claims("Нет, эксплуатация не допускается [2].", st, v)
+    assert "[2]" not in bad and "правилам парка" in bad

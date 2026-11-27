@@ -5,6 +5,7 @@ import gzip
 import io
 import json
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -60,6 +61,8 @@ class Library:
         self.embeddings: np.ndarray | None = None
         self.emb_keys: list[tuple[str, int]] = []
         self._pdf_lock = threading.Lock()
+        self._cache: "OrderedDict[tuple, bytes]" = OrderedDict()
+        self._cache_lock = threading.Lock()
         self._load()
 
     # ---------- загрузка ----------
@@ -110,7 +113,21 @@ class Library:
         return pdfium.PdfDocument(str(self.pdf_path(doc_id)))
 
     def render_page(self, doc_id: str, page: int, width: int = 1100) -> bytes:
-        """WebP страницы PDF. Рендер под блокировкой: PDFium не потокобезопасен."""
+        """WebP страницы PDF с кэшем: повторный показ страницы мгновенный."""
+        key = (doc_id, page, width)
+        with self._cache_lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+        data = self._render(doc_id, page, width)
+        with self._cache_lock:
+            self._cache[key] = data
+            while len(self._cache) > 400:
+                self._cache.popitem(last=False)
+        return data
+
+    def _render(self, doc_id: str, page: int, width: int) -> bytes:
+        """Рендер под блокировкой: PDFium не потокобезопасен."""
         with self._pdf_lock:
             pdf = self._pdf(doc_id)
             pg = pdf[page - 1]

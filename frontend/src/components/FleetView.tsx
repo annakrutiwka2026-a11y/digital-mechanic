@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import type { Check, FleetRow, TicketRecord, Trend } from "../types";
+import type { Check, FleetRow, JournalEntry, TicketRecord, Trend } from "../types";
 import { STATUS_LABEL, date, dateShort, num } from "../format";
 import { Plate } from "./Plate";
 import { TrendChart } from "./TrendChart";
@@ -19,9 +19,11 @@ export function FleetView({ openMechanic }: { openMechanic: (vehicleId: string) 
   const [selected, setSelected] = useState<string | null>(null);
   const [card, setCard] = useState<{ history: Check[]; trend: Trend; tickets: TicketRecord[] } | null>(null);
   const [error, setError] = useState("");
+  const [journal, setJournal] = useState<JournalEntry[]>([]);
 
   useEffect(() => {
     api.fleet().then(setData).catch((e) => setError(String(e)));
+    api.journal().then((r) => setJournal(r.entries)).catch(() => setJournal([]));
   }, []);
 
   useEffect(() => {
@@ -96,6 +98,27 @@ export function FleetView({ openMechanic }: { openMechanic: (vehicleId: string) 
           </aside>
         )}
       </div>
+      {journal.length > 0 && (
+        <section className="journal">
+          <h3>Журнал агента</h3>
+          <ul>
+            {journal.map((j, i) => (
+              <li key={i}>
+                <span className="j-time">{new Date(j.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+                <Plate id={j.vehicle_id} size="s" />
+                <span className="j-main">
+                  <span className="j-msg">{j.ticket_id ? `Заявка ${j.ticket_id} отправлена в ТОиР` : j.message}</span>
+                  <span className="j-sub">
+                    {j.sources.length > 0 ? j.sources.slice(0, 3).join("; ") : "без ссылок на руководство"}
+                    {j.numbers_checked > 0 ? ` · цифры ${j.numbers_verified}/${j.numbers_checked}` : ""}
+                    {j.tokens > 0 ? ` · ${j.cost_rub.toFixed(2).replace(".", ",")} ₽` : ""}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { Check, Draft, FleetRow, TicketRecord, Trend, Vehicle } from "./types";
+import type { Check, Draft, FleetRow, JournalEntry, TicketRecord, Trend, Vehicle } from "./types";
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
@@ -30,6 +30,7 @@ export const api = {
     fetch(`/api/diagnosis/${encodeURIComponent(vid)}/${encodeURIComponent(sid)}`).then((r) =>
       json<{ verdict: import("./types").Verdict; trend: Trend; history: Check[]; tickets: TicketRecord[] }>(r),
     ),
+  journal: () => fetch("/api/journal?limit=30").then((r) => json<{ entries: JournalEntry[] }>(r)),
   submitTicket: (t: Omit<Draft, "checks" | "source_ids" | "duplicate_of">) =>
     fetch("/api/tickets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(t) })
       .then((r) => json<{ ticket_id: string; status: string; payload: unknown }>(r)),

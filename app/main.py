@@ -25,8 +25,11 @@ from app.verdict import build_verdict
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    get_library()
+    lib = get_library()
     get_fleet()
+    for doc_id in lib.manuals:  # открыть PDF заранее, чтобы первая страница не ждала разбора файла
+        if lib.pdf_path(doc_id).is_file():
+            lib._pdf(doc_id)
     yield
 
 
@@ -112,9 +115,22 @@ def chat(body: ChatIn, request: Request):
             kind = "diagnosis"
         elif "заявк" in low:
             kind = "ticket"
+        tools, answer = [], None
         for ev in loop.run(body.vehicle_id, body.session_id, body.message, body.history, body.mode, body.sources,
                            body.action):
+            if ev["type"] == "tool":
+                tools.append(ev["name"])
+            elif ev["type"] == "answer":
+                answer = ev
             if ev["type"] == "usage":
+                g = (answer or {}).get("guard", {})
+                ticket_store.log({
+                    "vehicle_id": body.vehicle_id, "session_id": body.session_id, "kind": kind,
+                    "message": body.message, "tools": tools,
+                    "sources": [f"{s['designation']}, с. {s['pdf_page']}" for s in (answer or {}).get("sources", [])],
+                    "numbers_checked": g.get("numbers_checked", 0), "numbers_verified": g.get("numbers_verified", 0),
+                    "removed": len(g.get("removed", [])), "tokens": ev["usage"]["total_tokens"],
+                    "cost_rub": ev["usage"]["cost_rub"], "seconds": ev["seconds"]})
                 u = ev["usage"]
                 with _stats_lock:
                     _STATS["requests"] += 1
@@ -169,6 +185,10 @@ def submit_ticket(body: TicketIn, request: Request):
     except clients.ServiceError as e:
         raise HTTPException(502, f"ТОиР: {e.status} {e.detail}") from e
     rec = ticket_store.add(res["ticket_id"], t)
+    ticket_store.log({"vehicle_id": t["vehicle_id"], "session_id": t["session_id"], "kind": "ticket_sent",
+                      "message": t["conclusion"], "tools": ["ТОиР POST /tickets"],
+                      "sources": [f"{r['manual']}, с. {r['pdf_page']}" for r in t["references"]],
+                      "ticket_id": res["ticket_id"]})
     return {"ticket_id": res["ticket_id"], "status": res.get("status"), "record": rec, "payload": t}
 
 
@@ -210,6 +230,12 @@ def page_info(doc_id: str, page: int, terms: str = ""):
     boxes = lib.find_boxes(doc_id, page, term_list) if lib.pdf_path(doc_id).is_file() else []
     return {"doc_id": doc_id, "designation": m.designation, "title": m.title, "pdf_page": page,
             "pages": lib.page_count.get(doc_id), "boxes": boxes, "text": rec.text[:6000]}
+
+
+@app.get("/api/journal")
+def journal(limit: int = 50):
+    """Журнал действий агента для главного механика и аудита."""
+    return {"entries": ticket_store.journal(min(max(limit, 1), 200))}
 
 
 @app.get("/api/stats")

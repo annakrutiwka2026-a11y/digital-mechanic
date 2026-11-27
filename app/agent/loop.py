@@ -202,6 +202,49 @@ def _fault_queries(st: RunState) -> list[str]:
             f"{title}: проверка, нормативные значения, порядок регулировки и ремонта"]
 
 
+_PERMIT_TOPIC = re.compile(r"эксплуатац|выпуск|выпуска|перегон|перегна|своим ходом|ехать|движени[ея]", re.IGNORECASE)
+_PERMIT_VERDICT = re.compile(r"\bнельзя\b|не\s+допуска|запрещ|\bдопуска|разреша|\bможно\b|\bнет\b", re.IGNORECASE)
+_PROHIBITION = re.compile(
+    r"не\s+допускается|запрещается|запрещена|запрещено|не\s+разрешается|недопустим|немедленно\s+останов|"
+    r"остановить\s+двигатель|прекратить\s+эксплуатаци|не\s+эксплуатир|остановк\w*\s+двигател",
+    re.IGNORECASE,
+)
+
+
+def _check_permission_claims(text: str, st: RunState, vehicle: dict) -> str:
+    """«Можно ли эксплуатировать/перегнать» — только с опорой на требование руководства.
+
+    Строка о допустимости эксплуатации остаётся, если на странице, на которую она ссылается, есть
+    запрет или требование остановки. Иначе она заменяется решением о выпуске по правилам парка из вердикта
+    с пометкой, что это правило парка, а не требование руководства.
+    """
+    lib = get_library()
+    out, replaced = [], False
+    for line in text.split("\n"):
+        if _PERMIT_TOPIC.search(line) and _PERMIT_VERDICT.search(line):
+            cited = [int(n) for n in re.findall(r"\[(\d{1,2})\]", line) if int(n) in st.sources]
+            supported = any(_PROHIBITION.search(lib.page(st.sources[n].doc_id, st.sources[n].page).text)
+                            for n in cited)
+            if not supported:
+                if not replaced:
+                    out.append(_fleet_rule_line(st, vehicle))
+                    replaced = True
+                continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _fleet_rule_line(st: RunState, vehicle: dict) -> str:
+    from app.verdict import build_verdict
+
+    session = next((s for s in vehicle.get("sessions", []) if s["session_id"] == st.session_id), None)
+    if not session:
+        return "Требования о запрете эксплуатации на найденных страницах нет; решение принимает главный механик."
+    v = build_verdict(session, vehicle)
+    return (f"Требования о запрете эксплуатации на найденных страницах нет. По правилам парка: "
+            f"{v['release'].lower()}; решение принимает главный механик.")
+
+
 def _auto_query(message: str, st: RunState, vehicle: dict) -> str:
     """Запрос для обязательного поиска: вопрос механика плюс тип отклонения текущей проверки."""
     extra = ""
@@ -231,6 +274,7 @@ def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
     g = check_answer(text, {n: (s.doc_id, s.page) for n, s in st.sources.items()}, lib, st.allowed_docs,
                      _masks(st, vehicle), _ml_numbers(st, vehicle))
     out_text = _trim_sections(_clean_observations(_strip_service_notes(g.text), st, vehicle))
+    out_text = _check_permission_claims(out_text, st, vehicle)
     if not out_text.strip():
         out_text = (f"В руководствах на {st.engine} подтверждённых сведений по этому вопросу нет. "
                     f"Ответ строится только по документации двигателя выбранного ТС.")

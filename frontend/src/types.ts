@@ -171,3 +171,20 @@ export interface ViewerTarget {
   terms: string[];
   designation: string;
 }
+
+export interface JournalEntry {
+  at: string;
+  vehicle_id: string;
+  session_id: string | null;
+  kind: string;
+  message: string;
+  tools: string[];
+  sources: string[];
+  numbers_checked: number;
+  numbers_verified: number;
+  removed: number;
+  tokens: number;
+  cost_rub: number;
+  seconds: number;
+  ticket_id: string | null;
+}
