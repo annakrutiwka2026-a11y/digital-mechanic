@@ -107,6 +107,20 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
             msg = llm.chat(messages + [{"role": "user", "content": "Дай итоговый ответ механику по найденному."}],
                            None, usage)
             final = (msg.get("content") or "").strip()
+        searched = any(ev.get("type") == "search" for ev in st.events)
+        if not searched and not st.sources and _needs_manual(message, final):
+            # Правило агента: «в руководстве нет» допустимо только после поиска по руководству.
+            yield {"type": "tool", "name": "search_manual", "args": {"query": message}}
+            before = len(st.events)
+            result = run_tool("search_manual", {"query": message}, st)
+            for ev in st.events[before:]:
+                yield ev
+            messages.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": "auto_search", "type": "function",
+                 "function": {"name": "search_manual", "arguments": json.dumps({"query": message}, ensure_ascii=False)}}]})
+            messages.append(tool_result_message("auto_search", "search_manual", result))
+            msg = llm.chat(messages, None, usage)
+            final = (msg.get("content") or "").strip()
     except llm.LLMError as e:
         yield from _fallback(st, message, str(e))
         yield {"type": "usage", "usage": usage.as_dict(), "seconds": round(time.time() - t0, 2)}
@@ -114,6 +128,19 @@ def run(vehicle_id: str, session_id: str | None, message: str, history: list[dic
 
     yield _answer_event(final, st, vehicle)
     yield {"type": "usage", "usage": usage.as_dict(), "seconds": round(time.time() - t0, 2)}
+
+
+_TECH = re.compile(r"момент|затяжк|зазор|давлени|норм|допуск|размер|порядок|провер|регулир|замен|ремонт|"
+                   r"перегна|эксплуатац|опасн|причин|признак|температур|масл|ремн|клапан|подшипник|топлив|"
+                   r"масса|объ[её]м|частот|мощност|момен", re.IGNORECASE)
+
+
+def _needs_manual(message: str, answer: str) -> bool:
+    """Технический вопрос, на который модель ответила без поиска по руководству."""
+    low = message.lower()
+    if "результат диагностики" in low or "заявк" in low:
+        return False
+    return bool(_TECH.search(message)) or "нет" in answer.lower()
 
 
 def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
@@ -130,6 +157,8 @@ def _answer_event(text: str, st: RunState, vehicle: dict) -> dict:
     mapping = {old: i + 1 for i, old in enumerate(order)}
     out_text = re.sub(r"\[(\d{1,2})\]", lambda m: f"[{mapping[int(m.group(1))]}]" if int(m.group(1)) in mapping else "",
                       out_text)
+    out_text = re.sub(r"[ \t]+([.,;:])", r"\1", out_text)
+    out_text = re.sub(r"[ \t]{2,}", " ", out_text)
     sources = []
     for old in order:
         s = st.sources[old]

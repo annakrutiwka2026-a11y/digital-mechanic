@@ -77,18 +77,22 @@ def trend(history: list[dict]) -> dict:
     pts = [(s["session_id"], s.get("checked_at"), s["anomaly_score"]) for s in history[-5:]
            if s.get("anomaly_score") is not None]
     if len(pts) < 2:
-        return {"points": pts, "direction": "мало данных", "delta": None}
-    delta = round(pts[-1][2] - pts[0][2], 2)
-    rising = all(b[2] >= a[2] - 0.02 for a, b in zip(pts, pts[1:])) and delta >= 0.15
-    if rising:
+        return {"points": pts, "direction": "мало данных", "delta": None, "series": ""}
+    vals = [p[2] for p in pts]
+    first, prev, last = vals[0], vals[-2], vals[-1]
+    delta = round(last - first, 2)
+    series = " → ".join(f"{v:.2f}".replace(".", ",") for v in vals)
+    if last >= prev + 0.05 and last >= first + 0.15:
         direction = "рост"
-    elif delta <= -0.15:
+    elif last <= prev - 0.15 and max(vals[:-1]) >= 0.5:
+        direction = "снижение после отклонения"
+    elif last <= prev - 0.15:
         direction = "снижение"
-    elif abs(delta) < 0.15:
+    elif max(vals) - min(vals) < 0.15:
         direction = "без существенных изменений"
     else:
         direction = "колебания"
-    return {"points": pts, "direction": direction, "delta": delta}
+    return {"points": pts, "direction": direction, "delta": delta, "series": series}
 
 
 def classify(last: dict, hist: list[dict]) -> dict:

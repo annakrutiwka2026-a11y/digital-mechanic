@@ -1,0 +1,9 @@
+{
+  "name": "Цифровой механик",
+  "short_name": "Механик",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#1d3f66",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

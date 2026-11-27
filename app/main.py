@@ -204,7 +204,8 @@ def stats():
                    for k, v in _STATS["by_kind"].items()}
         return {"requests": _STATS["requests"], "tokens": _STATS["tokens"],
                 "cost_rub": round(_STATS["cost_rub"], 3), "by_kind": by_kind,
-                "price_per_1k_tokens_rub": settings.price_per_1k_tokens_rub,
+                "price_in_per_1k_rub": settings.price_in_per_1k_rub,
+                "price_out_per_1k_rub": settings.price_out_per_1k_rub,
                 "tokens_today": budget.used, "model": settings.llm_model.split("/")[-2:] if settings.llm_model else None}
 
 

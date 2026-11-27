@@ -128,16 +128,24 @@ def _get_diagnosis(args: dict, st: RunState) -> dict:
                                    "signal_quality", "description", "model_version")}
     out["engine_model"] = st.engine
     out["previous_checks"] = [_short(s) for s in hist[:-1]][-4:]
-    out["trend_anomaly_score"] = tr["direction"]
+    out["trend_anomaly_score"] = f"{tr['direction']}: {tr.get('series', '')}".strip(": ")
+    prev_anom = [s for s in hist[:-1] if s["status"] == "anomaly"]
+    if prev_anom:
+        p = prev_anom[-1]
+        out["memory"] = (f"Ранее по ТС: {len(prev_anom)} проверок с отклонением, последняя {p['session_id']} "
+                         f"({(p.get('checked_at') or '')[:10]}): {p['anomaly_type']} «{p['anomaly_title']}», "
+                         f"score {p['anomaly_score']}. Сравни с текущим результатом.")
     out["tickets_for_vehicle"] = [{k: t[k] for k in ("ticket_id", "anomaly_type", "created_at")} for t in tickets]
     if verdict.get("flags"):
         out["warnings"] = [f["text"] for f in verdict["flags"]]
     if verdict["status"] == "anomaly":
-        out["next"] = (f"Найди в руководстве на {st.engine} признаки, причины и порядок проверки для "
-                       f"«{verdict['anomaly_title']}» и дай механику ответ по порядку: наблюдения, гипотезы, "
-                       f"проверки, возможный ремонт, ограничения.")
+        out["next"] = (f"Вызови search_manual дважды: 1) признаки и причины неисправности «{verdict['anomaly_title']}» "
+                       f"(таблица возможных неисправностей); 2) нормативы и порядок проверки по этой системе "
+                       f"(значения давления, зазоров, моментов, порядок операций). Затем дай ответ по разделам.")
     elif verdict["status"] == "check_failed":
-        out["next"] = "Выводов о двигателе не делай. Попроси повторить запись."
+        out["next"] = "Выводов о двигателе не делай. Одной-двумя фразами попроси повторить запись."
+    else:
+        out["next"] = "Ответь одной-двумя фразами без разделов. Если ранее были отклонения или заявки, сравни."
     return out
 
 
@@ -276,4 +284,4 @@ _TOOLS = {
 
 def tool_result_message(call_id: str, name: str, result: dict) -> dict:
     return {"role": "tool", "tool_call_id": call_id, "name": name,
-            "content": json.dumps(result, ensure_ascii=False)[:9000]}
+            "content": json.dumps(result, ensure_ascii=False)[:14000]}

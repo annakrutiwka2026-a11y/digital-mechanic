@@ -30,7 +30,8 @@ class Usage:
         return self.prompt_tokens + self.completion_tokens
 
     def cost_rub(self) -> float:
-        return round(self.total / 1000 * settings.price_per_1k_tokens_rub, 4)
+        return round(self.prompt_tokens / 1000 * settings.price_in_per_1k_rub
+                     + self.completion_tokens / 1000 * settings.price_out_per_1k_rub, 4)
 
     def as_dict(self) -> dict:
         return {"prompt_tokens": self.prompt_tokens, "completion_tokens": self.completion_tokens,

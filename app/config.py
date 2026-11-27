@@ -45,7 +45,9 @@ class Settings:
     embed_url: str
     embed_doc_model: str
     embed_query_model: str
-    price_per_1k_tokens_rub: float
+    price_in_per_1k_rub: float
+    price_out_per_1k_rub: float
+    price_embed_per_1k_rub: float
     data_dir: Path
     index_dir: Path
     manuals_dir: Path
@@ -62,7 +64,7 @@ class Settings:
 
 def load_settings() -> Settings:
     folder = _get("LLM_FOLDER_ID")
-    model = _get("LLM_MODEL", f"gpt://{folder}/yandexgpt/latest" if folder else "")
+    model = _get("LLM_MODEL", f"gpt://{folder}/aliceai-llm/latest" if folder else "")
     return Settings(
         mock_ml_url=_get("MOCK_ML_URL", "http://127.0.0.1:8001").rstrip("/"),
         mock_toir_url=_get("MOCK_TOIR_URL", "http://127.0.0.1:8002").rstrip("/"),
@@ -73,7 +75,10 @@ def load_settings() -> Settings:
         embed_url=_get("EMBED_URL", "https://llm.api.cloud.yandex.net/foundationModels/v1/textEmbedding"),
         embed_doc_model=_get("EMBED_DOC_MODEL", f"emb://{folder}/text-search-doc/latest" if folder else ""),
         embed_query_model=_get("EMBED_QUERY_MODEL", f"emb://{folder}/text-search-query/latest" if folder else ""),
-        price_per_1k_tokens_rub=float(_get("LLM_PRICE_PER_1K_TOKENS_RUB", "0.4") or 0.4),
+        # цены Yandex AI Studio с НДС на 27.11.2026, синхронный режим Alice AI LLM
+        price_in_per_1k_rub=float(_get("LLM_PRICE_IN_PER_1K_RUB", "0.5") or 0.5),
+        price_out_per_1k_rub=float(_get("LLM_PRICE_OUT_PER_1K_RUB", "1.2") or 1.2),
+        price_embed_per_1k_rub=float(_get("EMBED_PRICE_PER_1K_RUB", "0.0101") or 0.0101),
         data_dir=Path(_get("DATA_DIR", str(ROOT / "data"))),
         index_dir=Path(_get("INDEX_DIR", str(ROOT / "data" / "index"))),
         manuals_dir=Path(_get("MANUALS_DIR", str(ROOT / "data" / "manuals"))),
